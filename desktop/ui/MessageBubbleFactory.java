@@ -824,9 +824,11 @@ public class MessageBubbleFactory {
         VBox miniOverlayBar = new VBox(3);
         miniOverlayBar.setPadding(new Insets(6, 8, 5, 8));
         miniOverlayBar
-                .setStyle("-fx-background-color: linear-gradient(to top, rgba(8,14,24,0.88), rgba(8,14,24,0.0));");
+                .setStyle("-fx-background-color: linear-gradient(to top, rgba(8,14,24,0.92), rgba(8,14,24,0.18));");
         StackPane.setAlignment(miniOverlayBar, Pos.BOTTOM_CENTER);
-        miniOverlayBar.setMaxHeight(46);
+        miniOverlayBar.setMaxHeight(52);
+        // Chặn MouseEvent từ thanh điều khiển lọt xuống viewport làm bật/tắt lại video
+        miniOverlayBar.setOnMouseClicked(MouseEvent::consume);
 
         Slider seekBar = new Slider(0, 100, 0);
         seekBar.setMaxWidth(Double.MAX_VALUE);
@@ -834,16 +836,19 @@ public class MessageBubbleFactory {
         Label timeLbl = new Label("00:00 / 00:00");
         timeLbl.setStyle("-fx-text-fill: #f8fafc; -fx-font-size: 11px; -fx-font-weight: 600;");
         Button muteMiniBtn = new Button();
-        muteMiniBtn.setMinSize(22, 22);
-        muteMiniBtn.setPrefSize(22, 22);
-        muteMiniBtn.setStyle("-fx-background-color: transparent; -fx-cursor: hand; -fx-padding: 0;");
-        muteMiniBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_VOLUME_ON, 13, Color.WHITE, 2.0));
+        muteMiniBtn.setMinSize(28, 28);
+        muteMiniBtn.setPrefSize(28, 28);
+        muteMiniBtn.setMaxSize(28, 28);
+        muteMiniBtn.setStyle("-fx-background-color: rgba(255,255,255,0.12); -fx-background-radius: 6px; -fx-cursor: hand; -fx-padding: 0;");
+        muteMiniBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_VOLUME_ON, 14, Color.WHITE, 2.0));
+        muteMiniBtn.setTooltip(new Tooltip("Bật / Tắt tiếng"));
         Button fullMiniBtn = new Button();
-        fullMiniBtn.setMinSize(22, 22);
-        fullMiniBtn.setPrefSize(22, 22);
-        fullMiniBtn.setStyle("-fx-background-color: transparent; -fx-cursor: hand; -fx-padding: 0;");
-        fullMiniBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_EXPAND, 13, Color.WHITE, 2.0));
-        fullMiniBtn.setTooltip(new Tooltip("Mở toàn màn hình"));
+        fullMiniBtn.setMinSize(28, 28);
+        fullMiniBtn.setPrefSize(28, 28);
+        fullMiniBtn.setMaxSize(28, 28);
+        fullMiniBtn.setStyle("-fx-background-color: rgba(255,255,255,0.16); -fx-background-radius: 6px; -fx-cursor: hand; -fx-padding: 0;");
+        fullMiniBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_EXPAND, 14, Color.WHITE, 2.0));
+        fullMiniBtn.setTooltip(new Tooltip("Phóng to toàn màn hình"));
         Region mSp = new Region();
         HBox.setHgrow(mSp, Priority.ALWAYS);
         HBox miniRow = new HBox(8, timeLbl, mSp, muteMiniBtn, fullMiniBtn);
@@ -861,6 +866,7 @@ public class MessageBubbleFactory {
 
         Runnable resetInlineVisual = () -> {
             inlineMp[0] = null;
+            inlineStarting[0] = false;
             if (inlineMv[0] != null) {
                 viewport.getChildren().remove(inlineMv[0]);
                 inlineMv[0] = null;
@@ -871,10 +877,13 @@ public class MessageBubbleFactory {
             seekBar.setValue(0);
         };
 
-        fullMiniBtn.setOnAction(e -> {
-            e.consume();
+        Runnable openFullVideo = () -> {
             stopActiveInlineVideo();
             actions.onOpenVideoViewer(url, filename);
+        };
+        fullMiniBtn.setOnAction(e -> {
+            e.consume();
+            openFullVideo.run();
         });
 
         final java.util.function.BiConsumer<Path, Boolean>[] startInline = new java.util.function.BiConsumer[1];

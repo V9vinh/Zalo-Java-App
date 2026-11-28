@@ -154,6 +154,9 @@ public class MediaViewerOverlay extends StackPane {
     public void close() {
         renderGeneration++;
         disposeVideoPlayer();
+        if (getScene() != null && getScene().getWindow() instanceof javafx.stage.Stage st && st.isFullScreen()) {
+            st.setFullScreen(false);
+        }
         mediaStage.getChildren().clear();
         mediaList = List.of();
         currentIndex = 0;
@@ -313,8 +316,14 @@ public class MediaViewerOverlay extends StackPane {
             fitBtn.setPrefSize(32, 32);
             fitBtn.setStyle("-fx-background-color: transparent; -fx-cursor: hand; -fx-padding: 0;");
             fitBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_EXPAND, 16, Color.WHITE, 2.0));
-            fitBtn.setTooltip(new Tooltip("Thu nhỏ / Thoát toàn màn hình"));
-            fitBtn.setOnAction(e -> close());
+            fitBtn.setTooltip(new Tooltip("Bật / Tắt toàn màn hình"));
+            fitBtn.setOnAction(e -> {
+                if (getScene() != null && getScene().getWindow() instanceof javafx.stage.Stage st) {
+                    st.setFullScreen(!st.isFullScreen());
+                } else {
+                    close();
+                }
+            });
 
             Button moreBtn = new Button("⋮");
             moreBtn.setMinSize(32, 32);
