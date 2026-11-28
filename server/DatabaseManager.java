@@ -868,6 +868,20 @@ public class DatabaseManager {
         catch(SQLException e){return false;}
     }
 
+    public synchronized String getPeerLastReadAt(String convId, String excludeUsername) {
+        try (PreparedStatement ps = conn.prepareStatement("""
+            SELECT MAX(last_read_at) FROM conversation_user_state
+            WHERE conv_id=? AND username<>? AND last_read_at IS NOT NULL
+        """)) {
+            ps.setString(1, convId);
+            ps.setString(2, excludeUsername);
+            ResultSet rs = ps.executeQuery();
+            return rs.next() ? rs.getString(1) : null;
+        } catch (SQLException e) {
+            return null;
+        }
+    }
+
     public synchronized boolean setConversationMuted(String username,String convId,boolean muted) {
         try(PreparedStatement ps=conn.prepareStatement("""
             INSERT INTO conversation_user_state(username,conv_id,muted)

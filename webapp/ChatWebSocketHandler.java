@@ -566,6 +566,10 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         response.put("conversationId", convId);
         response.put("messages", new ArrayList<>(dbMessages));
         response.put("pinnedMessage", db.getPinnedMessage(convId, username));
+        String peerLastReadAt = db.getPeerLastReadAt(convId, username);
+        if (peerLastReadAt != null && !peerLastReadAt.isBlank()) {
+            response.put("peerLastReadAt", peerLastReadAt);
+        }
         response.put("timestamp", java.time.Instant.now().toString());
         sendPayload(session, response);
     }
@@ -915,7 +919,16 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
     }
     private void handleMarkRead(WebSocketSession session,JsonObject json)throws IOException{
         String me=requireAuth(session);if(me==null)return;String conv=getString(json,"conversationId");
-        if(conv!=null&&canAccessConversation(me,conv))db.markConversationRead(me,conv);
+        if(conv!=null&&canAccessConversation(me,conv)){
+            db.markConversationRead(me,conv);
+            String readAt=java.time.Instant.now().toString();
+            Map<String,Object> receipt=new LinkedHashMap<>();
+            receipt.put("type","read_receipt");
+            receipt.put("conversationId",conv);
+            receipt.put("username",me);
+            receipt.put("readAt",readAt);
+            broadcastConversation(conv,receipt);
+        }
     }
     private void handleMuteConversation(WebSocketSession session,JsonObject json)throws IOException{
         String me=requireAuth(session);if(me==null)return;String conv=getString(json,"conversationId");

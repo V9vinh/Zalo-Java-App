@@ -10,6 +10,11 @@
       "salt": "bQ34S0cHIoBXDUJ7kvdWgg\u003d\u003d",
       "hash": "ndxWyryu9Aclhzag1DEG0NSevIxbdnmc/UxxTgjcEek\u003d"
     },
+    "vinh2": {
+      "phone": "0123456789",
+      "salt": "sSzlQMp17UK7wPbm/QINxg\u003d\u003d",
+      "hash": "mB2twIMUCXL/ry/4HufDXXZcX3c8g95DwhzbjI9yPQU\u003d"
+    },
     "tinh": {
       "salt": "2CPdnGbXTBuB+mzBgQp/4g\u003d\u003d",
       "hash": "sBVUjMfODTGTdmG/Uh3I+CvmfLgOyCK+OhyDzJkwJAs\u003d"
@@ -17,6 +22,11 @@
     "anh": {
       "salt": "XwOa+9f1D3g6Mv/wtUOKGA\u003d\u003d",
       "hash": "DPArChQDmiDbMswoOwEoblZmdPooVhNCmMdw0kWsbec\u003d"
+    },
+    "vinh": {
+      "phone": "0987654321",
+      "salt": "vAeR35cX/rEv+LBorce0vg\u003d\u003d",
+      "hash": "9uw3RmSv4k9N8nUYVL4BAJIpt6TshmmkMlxS7sm0K5U\u003d"
     },
     "binh": {
       "salt": "OmM5wdeJcZrraLRks4VwGg\u003d\u003d",

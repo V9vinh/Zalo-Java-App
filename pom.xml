@@ -89,6 +89,11 @@
         <directory>${project.basedir}/static</directory>
         <targetPath>static</targetPath>
       </resource>
+      <!-- Desktop JavaFX resources -->
+      <resource>
+        <directory>${project.basedir}/desktop/resources</directory>
+        <targetPath>desktop</targetPath>
+      </resource>
     </resources>
     <plugins>
       <plugin>
@@ -96,6 +101,17 @@
         <artifactId>spring-boot-maven-plugin</artifactId>
         <configuration>
           <mainClass>webapp.WebProgram</mainClass>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.openjfx</groupId>
+        <artifactId>javafx-maven-plugin</artifactId>
+        <version>0.0.8</version>
+        <configuration>
+          <mainClass>desktop.ZChatDesktopLauncher</mainClass>
+          <options>
+            <option>--enable-native-access=ALL-UNNAMED</option>
+          </options>
         </configuration>
       </plugin>
       <plugin>
@@ -109,6 +125,7 @@
             <include>client/**/*.java</include>
             <include>model/**/*.java</include>
             <include>webapp/**/*.java</include>
+            <include>desktop/**/*.java</include>
           </includes>
         </configuration>
       </plugin>

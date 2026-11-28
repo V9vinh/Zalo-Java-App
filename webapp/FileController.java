@@ -472,11 +472,17 @@ public class FileController {
 
     private String guessMime(String name) {
         String n=name.toLowerCase(Locale.ROOT);
-        if(n.endsWith(".webm"))return "audio/webm";
-        if(n.endsWith(".m4a")||n.endsWith(".mp4"))return "audio/mp4";
+        if(n.endsWith(".webm"))return "video/webm";
+        if(n.endsWith(".mp4")||n.endsWith(".m4v"))return "video/mp4";
+        if(n.endsWith(".mov"))return "video/quicktime";
+        if(n.endsWith(".mkv"))return "video/x-matroska";
+        if(n.endsWith(".avi"))return "video/x-msvideo";
+        if(n.endsWith(".m4a"))return "audio/mp4";
         if(n.endsWith(".mp3"))return "audio/mpeg";
         if(n.endsWith(".ogg")||n.endsWith(".oga"))return "audio/ogg";
         if(n.endsWith(".wav"))return "audio/wav";
+        if(n.endsWith(".aac"))return "audio/aac";
+        if(n.endsWith(".flac"))return "audio/flac";
         if(n.endsWith(".png"))return "image/png";
         if(n.endsWith(".jpg")||n.endsWith(".jpeg"))return "image/jpeg";
         if(n.endsWith(".gif"))return "image/gif";
@@ -524,7 +530,9 @@ public class FileController {
 
     private String sanitizeFilename(String name) {
         if (name == null) return "file";
-        return name.replaceAll("[^\\w\\-.()]", "_").replaceAll("\\.{2,}", ".");
+        String base = Path.of(name).getFileName().toString().strip();
+        String clean = base.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").replaceAll("\\.{2,}", ".");
+        return clean.isBlank() ? "file" : clean;
     }
 
     private String getExtension(String filename) {
