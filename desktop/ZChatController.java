@@ -1998,6 +1998,11 @@ public class ZChatController {
             }
 
             @Override
+            public void onOpenFileDefaultOrPreview(MessageItem msg) {
+                openFileDefaultOrPreview(msg);
+            }
+
+            @Override
             public void onSaveFileAs(MessageItem msg) {
                 saveFileAs(msg);
             }
@@ -2451,27 +2456,48 @@ public class ZChatController {
         return extractDmPeer(convId);
     }
 
+    private void openFileDefaultOrPreview(MessageItem msg) {
+        if (msg == null || msg.fileId == null || msg.fileId.isBlank()) return;
+        String ext = Models.getExtension(Objects.toString(msg.filename, ""));
+        boolean isPdf = "pdf".equals(ext) || "application/pdf".equalsIgnoreCase(Objects.toString(msg.mimeType, ""));
+        boolean hasLocal = prefs.getDownloadedLocalPath(msg.fileId, msg.filename) != null;
+        if (isPdf || hasLocal) {
+            openExternalFile(msg);
+        } else {
+            openFilePreview(msg);
+        }
+    }
+
     private void openExternalFile(MessageItem msg) {
         if (msg == null || msg.fileId == null || msg.fileId.isBlank()) return;
+        Path existingLocal = prefs.getDownloadedLocalPath(msg.fileId, msg.filename);
+        if (existingLocal != null && Files.isRegularFile(existingLocal)) {
+            CompletableFuture.runAsync(() -> openPathWithDefaultApp(existingLocal, msg));
+            return;
+        }
         toasts.show("Đang mở \"" + Objects.toString(msg.filename, "tệp") + "\"...", "info");
         net.fetchToNamedTempDownloads(msg.fileId, msg.filename).whenComplete((p, ex) -> {
             if (ex != null) {
                 Platform.runLater(() -> toasts.show("Không mở được tệp: " + ex.getMessage(), "error"));
                 return;
             }
-            try {
-                if (java.awt.Desktop.isDesktopSupported()) {
-                    java.awt.Desktop.getDesktop().open(p.toFile());
-                } else {
-                    Platform.runLater(() -> openFilePreview(msg));
-                }
-            } catch (Exception openEx) {
-                Platform.runLater(() -> {
-                    toasts.show("Đang mở bằng trình xem tích hợp trong ZChat...", "info");
-                    openFilePreview(msg);
-                });
-            }
+            openPathWithDefaultApp(p, msg);
         });
+    }
+
+    private void openPathWithDefaultApp(Path path, MessageItem fallbackMsg) {
+        try {
+            if (java.awt.Desktop.isDesktopSupported()) {
+                java.awt.Desktop.getDesktop().open(path.toFile());
+            } else {
+                Platform.runLater(() -> openFilePreview(fallbackMsg));
+            }
+        } catch (Exception openEx) {
+            Platform.runLater(() -> {
+                toasts.show("Đang mở bằng trình xem tích hợp trong ZChat...", "info");
+                openFilePreview(fallbackMsg);
+            });
+        }
     }
 
     private void openFileFolderOrSaveAs(MessageItem msg) {
@@ -2590,17 +2616,7 @@ public class ZChatController {
                     // Tự động mở file PDF hoặc Word ngay sau khi tải về Downloads xong
                     String ext = Models.getExtension(Objects.toString(msg.filename, p.getFileName().toString()));
                     if (Set.of("pdf", "doc", "docx", "rtf").contains(ext)) {
-                        CompletableFuture.runAsync(() -> {
-                            try {
-                                if (java.awt.Desktop.isDesktopSupported()) {
-                                    java.awt.Desktop.getDesktop().open(p.toFile());
-                                } else {
-                                    Platform.runLater(() -> openFilePreview(msg));
-                                }
-                            } catch (Exception openEx) {
-                                Platform.runLater(() -> openFilePreview(msg));
-                            }
-                        });
+                        CompletableFuture.runAsync(() -> openPathWithDefaultApp(p, msg));
                     }
                 }
             }));

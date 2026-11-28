@@ -65,6 +65,7 @@ public class RightInfoPanel extends VBox {
         void onOpenImageViewer(String url, String filename);
         void onOpenVideoViewer(String url, String filename);
         void onOpenFilePreview(MessageItem msg);
+        void onOpenFileDefaultOrPreview(MessageItem msg);
         void onSaveFileAs(MessageItem msg);
         void onDownloadFileDirect(MessageItem msg);
         void onOpenMemberContextMenu(Node anchor, String groupId, String targetUsername);
@@ -450,12 +451,12 @@ public class RightInfoPanel extends VBox {
             ico = ZaloIcons.fileTypeBadge(m.mimeType, m.filename, 34, 41);
             ico.setStyle("-fx-cursor: hand;");
         }
-        ico.setOnMouseClicked(e -> actions.onOpenFilePreview(m));
+        ico.setOnMouseClicked(e -> actions.onOpenFileDefaultOrPreview(m));
 
         VBox info = new VBox(2);
         HBox.setHgrow(info, Priority.ALWAYS);
         info.setStyle("-fx-cursor: hand;");
-        info.setOnMouseClicked(e -> actions.onOpenFilePreview(m));
+        info.setOnMouseClicked(e -> actions.onOpenFileDefaultOrPreview(m));
         Label fn = new Label(Objects.toString(m.filename, "File"));
         fn.setStyle("-fx-font-size: 13px; -fx-font-weight: 600; -fx-text-fill: #081c36;");
         fn.setMaxWidth(155);
@@ -463,12 +464,14 @@ public class RightInfoPanel extends VBox {
         meta.setStyle("-fx-font-size: 11px; -fx-text-fill: #758398;");
         info.getChildren().addAll(fn, meta);
 
+        String ext = Models.getExtension(Objects.toString(m.filename, ""));
+        boolean isPdf = "pdf".equals(ext) || "application/pdf".equalsIgnoreCase(Objects.toString(m.mimeType, ""));
         Button eye = smallActBtn(ZaloIcons.P_EYE, "Xem nội dung tệp", () -> actions.onOpenFilePreview(m));
         Button saveAs = smallActBtn(ZaloIcons.P_FOLDER_SAVE, "Chọn vị trí lưu", () -> actions.onSaveFileAs(m));
         Button dl = smallActBtn(ZaloIcons.P_DOWNLOAD, "Tải xuống", () -> actions.onDownloadFileDirect(m));
 
         HBox acts = new HBox(4);
-        acts.getChildren().add(eye);
+        if (!isPdf) acts.getChildren().add(eye);
         if (!isAudio) acts.getChildren().add(saveAs);
         acts.getChildren().add(dl);
 

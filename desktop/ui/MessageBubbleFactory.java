@@ -738,14 +738,15 @@ public class MessageBubbleFactory {
 
         String ext = Models.getExtension(filename);
         boolean isPdf = "pdf".equals(ext) || "application/pdf".equalsIgnoreCase(mime);
-        Runnable primaryOpenAction = isPdf
+        boolean hasLocal = prefs.getDownloadedLocalPath(fileId, filename) != null;
+        Runnable primaryOpenAction = (isPdf || hasLocal)
                 ? () -> actions.onOpenExternalFile(msg)
                 : () -> actions.onOpenFilePreview(msg);
 
         if (INLINE_TEXT_EXTS.contains(ext)) {
             VBox previewBox = new VBox(2);
             previewBox.getStyleClass().add("zalo-inline-preview");
-            previewBox.setOnMouseClicked(e -> actions.onOpenFilePreview(msg));
+            previewBox.setOnMouseClicked(e -> primaryOpenAction.run());
             List<String> cachedLines = textSnippetCache.get(fileId);
             if (cachedLines != null) {
                 populateInlineTextPreview(previewBox, cachedLines);
@@ -783,10 +784,11 @@ public class MessageBubbleFactory {
 
         HBox actBtns = new HBox(5);
         actBtns.setAlignment(Pos.CENTER_RIGHT);
-        Button eyeBtn = zaloCardSquareBtn(ZaloIcons.P_EYE,
-                isPdf ? "Xem trước PDF ngay trong ZChat" : "Xem / Mở tệp trực tiếp");
-        eyeBtn.setOnAction(e -> actions.onOpenFilePreview(msg));
-        boolean hasLocal = prefs.getDownloadedLocalPath(fileId, filename) != null;
+        if (!isPdf) {
+            Button eyeBtn = zaloCardSquareBtn(ZaloIcons.P_EYE, "Xem / Mở tệp trực tiếp");
+            eyeBtn.setOnAction(e -> actions.onOpenFilePreview(msg));
+            actBtns.getChildren().add(eyeBtn);
+        }
         Button folderBtn = zaloCardSquareBtn(ZaloIcons.P_FOLDER_SAVE,
                 hasLocal ? "Mở thư mục chứa tệp" : "Lưu tệp vào thư mục khác...");
         folderBtn.setOnAction(e -> actions.onOpenFileFolderOrSaveAs(msg));
@@ -795,7 +797,7 @@ public class MessageBubbleFactory {
                         ? "Tải về Downloads và tự mở"
                         : "Tải về thư mục Downloads");
         dlBtn.setOnAction(e -> actions.onDownloadFileDirect(msg));
-        actBtns.getChildren().addAll(eyeBtn, folderBtn, dlBtn);
+        actBtns.getChildren().addAll(folderBtn, dlBtn);
 
         mainRow.getChildren().addAll(badge, infoCol, actBtns);
         bubble.getChildren().add(mainRow);
