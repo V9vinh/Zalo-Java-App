@@ -5,6 +5,7 @@ import desktop.state.AppState;
 import desktop.state.ClientPreferencesStore;
 import desktop.state.Models;
 import desktop.state.Models.*;
+import desktop.util.ColorEmojiManager;
 import desktop.util.LinkPreviewFetcher;
 import desktop.util.LocalMediaTranscoder;
 import javafx.geometry.Insets;
@@ -300,8 +301,9 @@ public class MessageBubbleFactory {
         Button reactTrigger = new Button();
         reactTrigger.getStyleClass().add("reaction-trigger");
         if (myReaction != null && myReaction.emoji != null) {
-            reactTrigger.setText(myReaction.emoji);
-            reactTrigger.setStyle("-fx-font-size: 13px; -fx-padding: 0;");
+            reactTrigger.setText(null);
+            reactTrigger.setGraphic(ColorEmojiManager.createEmojiNode(myReaction.emoji, 14));
+            reactTrigger.setStyle("-fx-padding: 0;");
             reactTrigger.setVisible(true);
             reactTrigger.setTooltip(new Tooltip("Xem người đã bày tỏ"));
             reactTrigger.setOnAction(e -> actions.onShowReactionPeople(msg));
@@ -481,8 +483,16 @@ public class MessageBubbleFactory {
             bubble.getChildren().add(replyCard);
 
         String rawContent = Objects.toString(msg.content, "");
-        TextFlow tf = buildRichMessageText(rawContent, searchQuery);
-        bubble.getChildren().add(tf);
+        boolean pureEmoji = ColorEmojiManager.isPureEmojiMessage(rawContent);
+        if (pureEmoji && (searchQuery == null || searchQuery.isBlank())) {
+            TextFlow emojiFlow = new TextFlow();
+            ColorEmojiManager.appendTextWithColorEmojis(emojiFlow, rawContent.trim(),
+                    "-fx-fill: #081c36; -fx-font-size: 14px;", 30);
+            bubble.getChildren().add(emojiFlow);
+        } else {
+            TextFlow tf = buildRichMessageText(rawContent, searchQuery);
+            bubble.getChildren().add(tf);
+        }
 
         Matcher firstUrlMatcher = URL_PATTERN.matcher(rawContent);
         if (firstUrlMatcher.find()) {
@@ -560,12 +570,11 @@ public class MessageBubbleFactory {
     }
 
     private void appendSearchHighlightedText(TextFlow flow, String text, String query, boolean isMention) {
+        String style = isMention
+                ? "-fx-fill: #0068ff; -fx-font-weight: 600; -fx-font-size: 14px;"
+                : "-fx-fill: #081c36; -fx-font-size: 14px;";
         if (query == null || query.isBlank()) {
-            Text t = new Text(text);
-            t.setStyle(isMention
-                    ? "-fx-fill: #0068ff; -fx-font-weight: 600; -fx-font-size: 14px;"
-                    : "-fx-fill: #081c36; -fx-font-size: 14px;");
-            flow.getChildren().add(t);
+            ColorEmojiManager.appendTextWithColorEmojis(flow, text, style, 19);
             return;
         }
         String lower = text.toLowerCase(Locale.ROOT);
@@ -574,11 +583,7 @@ public class MessageBubbleFactory {
         int pos;
         while ((pos = lower.indexOf(lowerQ, idx)) != -1) {
             if (pos > idx) {
-                Text t = new Text(text.substring(idx, pos));
-                t.setStyle(isMention
-                        ? "-fx-fill: #0068ff; -fx-font-weight: 600; -fx-font-size: 14px;"
-                        : "-fx-fill: #081c36; -fx-font-size: 14px;");
-                flow.getChildren().add(t);
+                ColorEmojiManager.appendTextWithColorEmojis(flow, text.substring(idx, pos), style, 19);
             }
             Label hl = new Label(text.substring(pos, pos + query.length()));
             hl.setStyle(
@@ -587,11 +592,7 @@ public class MessageBubbleFactory {
             idx = pos + query.length();
         }
         if (idx < text.length()) {
-            Text t = new Text(text.substring(idx));
-            t.setStyle(isMention
-                    ? "-fx-fill: #0068ff; -fx-font-weight: 600; -fx-font-size: 14px;"
-                    : "-fx-fill: #081c36; -fx-font-size: 14px;");
-            flow.getChildren().add(t);
+            ColorEmojiManager.appendTextWithColorEmojis(flow, text.substring(idx), style, 19);
         }
     }
 
@@ -1583,11 +1584,10 @@ public class MessageBubbleFactory {
             } else {
                 item.setStyle("-fx-padding: 1px 3px;");
             }
-            Label eLbl = new Label(e.getKey());
-            eLbl.setStyle("-fx-font-size: 13px;");
+            Node eNode = ColorEmojiManager.createEmojiNode(e.getKey(), 14);
             Label cLbl = new Label(String.valueOf(e.getValue()));
             cLbl.setStyle("-fx-font-size: 11px; -fx-font-weight: 700; -fx-text-fill: #526176;");
-            item.getChildren().addAll(eLbl, cLbl);
+            item.getChildren().addAll(eNode, cLbl);
             bar.getChildren().add(item);
         }
         bar.setOnMouseClicked(e -> {
@@ -1609,10 +1609,11 @@ public class MessageBubbleFactory {
                 .map(r -> r.emoji).findFirst().orElse(null);
 
         for (String emoji : Models.REACTION_EMOJIS) {
-            Button b = new Button(emoji);
+            Button b = new Button();
+            b.setGraphic(ColorEmojiManager.createEmojiNode(emoji, 20));
             boolean sel = emoji.equals(myEmoji);
             b.setStyle("-fx-background-color: " + (sel ? "#edf4ff;" : "transparent;")
-                    + " -fx-background-radius: 999px; -fx-font-size: 18px; -fx-min-width: 32px; -fx-min-height: 32px; -fx-padding: 0; -fx-cursor: hand;");
+                    + " -fx-background-radius: 999px; -fx-min-width: 34px; -fx-min-height: 34px; -fx-padding: 0; -fx-cursor: hand;");
             b.setOnAction(e -> {
                 activeReactionPopup.hide();
                 actions.onReact(msg.messageId, emoji);

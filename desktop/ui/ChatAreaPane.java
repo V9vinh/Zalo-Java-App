@@ -6,6 +6,7 @@ import desktop.state.AppState;
 import desktop.state.ClientPreferencesStore;
 import desktop.state.Models;
 import desktop.state.Models.*;
+import desktop.util.ColorEmojiManager;
 import javafx.animation.PauseTransition;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -95,16 +96,20 @@ public class ChatAreaPane extends StackPane {
     private final HBox replyMentionChip = new HBox();
     private final Label replyMentionLbl = new Label();
     private final TextArea messageInput = new TextArea();
-    private final Button quickLikeBtn = new Button("👍");
+    private final Button quickLikeBtn = new Button();
     private final Button sendBtn = new Button();
 
     // Popups
     private final Popup emojiPopup = new Popup();
     private final Popup mentionPopup = new Popup();
-    private final TextField emojiSearchInput = new TextField();
-    private final HBox emojiCatsBar = new HBox(4);
-    private final GridPane emojiGrid = new GridPane();
-    private String currentEmojiCat = "Mặt cười";
+    private final HBox emojiTopTabs = new HBox();
+    private final VBox emojiContentPane = new VBox(10);
+    private final ScrollPane emojiBodyScroll = new ScrollPane();
+    private final HBox emojiCatsBar = new HBox(2);
+    private VBox emojiPopupRoot;
+    private String activeEmojiMainTab = "EMOJI"; // STICKER | EMOJI | GIF
+    private String currentEmojiCat = "Cảm xúc";
+    private boolean emojiPickerExpanded = false;
 
     // Recording & typing state
     private final VoiceRecorder voiceRecorder = new VoiceRecorder();
@@ -426,7 +431,8 @@ public class ChatAreaPane extends StackPane {
         Button inlineEmojiBtn = composerToolBtn(ZaloIcons.P_EMOJI, "Biểu cảm");
         inlineEmojiBtn.setOnAction(e -> toggleEmojiPicker(inlineEmojiBtn));
 
-        quickLikeBtn.setStyle("-fx-background-color: transparent; -fx-font-size: 19px; -fx-min-width: 36px; -fx-min-height: 36px; -fx-cursor: hand; -fx-padding: 0;");
+        quickLikeBtn.setGraphic(ColorEmojiManager.createEmojiNode("👍", 20));
+        quickLikeBtn.setStyle("-fx-background-color: transparent; -fx-min-width: 36px; -fx-min-height: 36px; -fx-cursor: hand; -fx-padding: 0;");
         quickLikeBtn.setTooltip(new Tooltip("Gửi thích (👍)"));
         quickLikeBtn.setOnAction(e -> sendQuickLike());
 
@@ -1164,81 +1170,258 @@ public class ChatAreaPane extends StackPane {
         micBtn.setStyle("");
     }
 
-    // ── Emoji Picker ───────────────────────────────────────────────────────────
+    // ── Zalo PC Emoji / Sticker / GIF Picker ──────────────────────────────────
 
     private void buildEmojiPickerContent() {
-        VBox box = new VBox(8);
-        box.setPrefWidth(340);
-        box.setPadding(new Insets(12));
-        box.setStyle("-fx-background-color: #ffffff; -fx-border-color: #e0e5ec; -fx-border-radius: 12px; -fx-background-radius: 12px; -fx-effect: dropshadow(gaussian, rgba(20,35,60,0.18), 24, 0.08, 0, 6);");
+        emojiPopupRoot = new VBox(0);
+        emojiPopupRoot.setPrefWidth(356);
+        emojiPopupRoot.setPrefHeight(416);
+        emojiPopupRoot.setStyle("-fx-background-color: #ffffff; -fx-border-color: #dde3ec; -fx-border-radius: 12px; -fx-background-radius: 12px; -fx-effect: dropshadow(gaussian, rgba(15,23,42,0.18), 24, 0.08, 0, 6);");
 
-        emojiSearchInput.getStyleClass().add("z-input");
-        emojiSearchInput.setPromptText("Tìm emoji...");
-        emojiSearchInput.setStyle("-fx-background-radius: 20px; -fx-border-radius: 20px; -fx-padding: 6px 12px; -fx-font-size: 13px;");
-        emojiSearchInput.textProperty().addListener((o, a, b) -> renderEmojiGrid(b));
+        // 1. Thanh tab trên cùng: STICKER | EMOJI | GIF | ⤢
+        emojiTopTabs.setAlignment(Pos.CENTER);
+        emojiTopTabs.setMinHeight(42);
+        emojiTopTabs.setPrefHeight(42);
+        emojiTopTabs.setPadding(new Insets(0, 10, 0, 12));
+        emojiTopTabs.setStyle("-fx-border-color: #edf0f5; -fx-border-width: 0 0 1px 0;");
 
-        ScrollPane catsScroll = new ScrollPane(emojiCatsBar);
-        catsScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        catsScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        catsScroll.setFitToHeight(true);
-        catsScroll.setMinHeight(34);
+        // 2. Vùng cuộn giữa
+        emojiContentPane.setPadding(new Insets(10, 12, 12, 12));
+        emojiContentPane.setStyle("-fx-background-color: #ffffff;");
+        emojiBodyScroll.setContent(emojiContentPane);
+        emojiBodyScroll.setFitToWidth(true);
+        emojiBodyScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        emojiBodyScroll.setStyle("-fx-background: #ffffff; -fx-background-color: #ffffff; -fx-border-color: transparent;");
+        VBox.setVgrow(emojiBodyScroll, Priority.ALWAYS);
 
-        emojiGrid.setHgap(4);
-        emojiGrid.setVgap(4);
-        ScrollPane gridScroll = new ScrollPane(emojiGrid);
-        gridScroll.setPrefHeight(200);
-        gridScroll.setFitToWidth(true);
-        gridScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        // 3. Thanh danh mục dưới cùng: Z | ☺ | ⚙ | 🍔 | ⚽ | ✈ | 💡 | ♥ | >
+        emojiCatsBar.setAlignment(Pos.CENTER_LEFT);
+        emojiCatsBar.setMinHeight(38);
+        emojiCatsBar.setPrefHeight(38);
+        emojiCatsBar.setPadding(new Insets(0, 8, 0, 8));
+        emojiCatsBar.setStyle("-fx-background-color: #ffffff; -fx-border-color: #edf0f5; -fx-border-width: 1px 0 0 0; -fx-background-radius: 0 0 12px 12px;");
 
-        box.getChildren().addAll(emojiSearchInput, catsScroll, gridScroll);
-        emojiPopup.getContent().setAll(box);
+        emojiPopupRoot.getChildren().addAll(emojiTopTabs, emojiBodyScroll, emojiCatsBar);
+        emojiPopup.getContent().setAll(emojiPopupRoot);
+        renderEmojiPickerState();
+    }
+
+    private void renderEmojiPickerState() {
+        renderEmojiTopTabs();
+        renderEmojiBody();
         renderEmojiCats();
-        renderEmojiGrid("");
+    }
+
+    private void renderEmojiTopTabs() {
+        emojiTopTabs.getChildren().clear();
+        for (String tabName : List.of("STICKER", "EMOJI", "GIF")) {
+            boolean active = tabName.equals(activeEmojiMainTab);
+            Button tb = new Button(tabName);
+            HBox.setHgrow(tb, Priority.ALWAYS);
+            tb.setMaxWidth(Double.MAX_VALUE);
+            tb.setMinHeight(40);
+            tb.setStyle(active
+                    ? "-fx-background-color: transparent; -fx-text-fill: #0068ff; -fx-font-size: 13px; -fx-font-weight: 800; -fx-border-color: #0068ff; -fx-border-width: 0 0 2.5px 0; -fx-cursor: hand; -fx-padding: 0;"
+                    : "-fx-background-color: transparent; -fx-text-fill: #64748b; -fx-font-size: 13px; -fx-font-weight: 700; -fx-border-color: transparent; -fx-border-width: 0 0 2.5px 0; -fx-cursor: hand; -fx-padding: 0;");
+            tb.setOnAction(e -> {
+                activeEmojiMainTab = tabName;
+                renderEmojiPickerState();
+            });
+            emojiTopTabs.getChildren().add(tb);
+        }
+
+        Button expandBtn = new Button();
+        expandBtn.setMinSize(28, 28);
+        expandBtn.setPrefSize(28, 28);
+        expandBtn.setStyle("-fx-background-color: transparent; -fx-cursor: hand; -fx-padding: 0;");
+        expandBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_EXPAND, 14, Color.web("#64748b"), 2.0));
+        expandBtn.setTooltip(new Tooltip(emojiPickerExpanded ? "Thu gọn bảng" : "Mở rộng bảng"));
+        expandBtn.setOnAction(e -> {
+            emojiPickerExpanded = !emojiPickerExpanded;
+            emojiPopupRoot.setPrefHeight(emojiPickerExpanded ? 510 : 416);
+        });
+        emojiTopTabs.getChildren().add(expandBtn);
     }
 
     private void renderEmojiCats() {
+        boolean showBottomCats = "EMOJI".equals(activeEmojiMainTab);
+        emojiCatsBar.setVisible(showBottomCats);
+        emojiCatsBar.setManaged(showBottomCats);
+        if (!showBottomCats) return;
+
         emojiCatsBar.getChildren().clear();
-        for (String cat : Models.EMOJI_CATEGORIES.keySet()) {
-            Button b = new Button(cat);
-            boolean active = cat.equals(currentEmojiCat);
-            b.setStyle(active
-                    ? "-fx-background-color: #e8f3ff; -fx-text-fill: #0068ff; -fx-font-weight: 700; -fx-font-size: 12px; -fx-background-radius: 12px; -fx-padding: 4px 10px; -fx-cursor: hand;"
-                    : "-fx-background-color: #f0f2f5; -fx-text-fill: #65676b; -fx-font-weight: 600; -fx-font-size: 12px; -fx-background-radius: 12px; -fx-padding: 4px 10px; -fx-cursor: hand;");
+        record CatTab(String catKey, String glyph, String tip, boolean isZaloZ) {}
+        List<CatTab> tabs = List.of(
+                new CatTab("Cảm xúc", "Z", "Cảm xúc Zalo", true),
+                new CatTab("Mặt cười & Cử chỉ", "☺", "Mặt cười & Cử chỉ", false),
+                new CatTab("Công cụ & Ký hiệu", "⚙", "Công cụ & Ký hiệu", false),
+                new CatTab("Đồ ăn & Đồ uống", "🍔", "Đồ ăn & Đồ uống", false),
+                new CatTab("Thể thao & Giải trí", "⚽", "Thể thao & Giải trí", false),
+                new CatTab("Du lịch & Địa điểm", "✈", "Du lịch & Địa điểm", false),
+                new CatTab("Đồ vật & Ý tưởng", "💡", "Đồ vật & Ý tưởng", false),
+                new CatTab("Trái tim & Thiên nhiên", "♥", "Trái tim & Thiên nhiên", false)
+        );
+
+        for (CatTab ct : tabs) {
+            boolean active = ct.catKey().equals(currentEmojiCat);
+            Button b = new Button();
+            b.setMinSize(35, 34);
+            b.setPrefSize(35, 34);
+            if (ct.isZaloZ()) {
+                b.setText("Z");
+                b.setStyle(active
+                        ? "-fx-background-color: transparent; -fx-text-fill: #0068ff; -fx-font-size: 18px; -fx-font-weight: 900; -fx-border-color: #0068ff; -fx-border-width: 2.5px 0 0 0; -fx-cursor: hand; -fx-padding: 0;"
+                        : "-fx-background-color: transparent; -fx-text-fill: #64748b; -fx-font-size: 18px; -fx-font-weight: 900; -fx-cursor: hand; -fx-padding: 0;");
+            } else {
+                b.setText(ct.glyph());
+                b.setStyle(active
+                        ? "-fx-background-color: #edf4ff; -fx-text-fill: #0068ff; -fx-font-size: 16px; -fx-background-radius: 6px; -fx-border-color: #0068ff; -fx-border-width: 2.5px 0 0 0; -fx-cursor: hand; -fx-padding: 0;"
+                        : "-fx-background-color: transparent; -fx-text-fill: #64748b; -fx-font-size: 16px; -fx-background-radius: 6px; -fx-cursor: hand; -fx-padding: 0;");
+            }
+            b.setTooltip(new Tooltip(ct.tip()));
             b.setOnAction(e -> {
-                currentEmojiCat = cat;
+                currentEmojiCat = ct.catKey();
                 renderEmojiCats();
-                renderEmojiGrid(emojiSearchInput.getText());
+                renderEmojiBody();
+                emojiBodyScroll.setVvalue(0);
             });
             emojiCatsBar.getChildren().add(b);
         }
+
+        Button nextCatBtn = new Button();
+        nextCatBtn.setMinSize(28, 32);
+        nextCatBtn.setPrefSize(28, 32);
+        nextCatBtn.setStyle("-fx-background-color: transparent; -fx-cursor: hand; -fx-padding: 0;");
+        nextCatBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_CHEVRON_RIGHT, 14, Color.web("#64748b"), 2.1));
+        nextCatBtn.setTooltip(new Tooltip("Danh mục tiếp theo"));
+        nextCatBtn.setOnAction(e -> {
+            int idx = -1;
+            for (int i = 0; i < tabs.size(); i++) {
+                if (tabs.get(i).catKey().equals(currentEmojiCat)) { idx = i; break; }
+            }
+            currentEmojiCat = tabs.get((idx + 1) % tabs.size()).catKey();
+            renderEmojiCats();
+            renderEmojiBody();
+            emojiBodyScroll.setVvalue(0);
+        });
+        emojiCatsBar.getChildren().add(nextCatBtn);
     }
 
-    private void renderEmojiGrid(String filter) {
-        emojiGrid.getChildren().clear();
-        List<String> list;
-        if (filter != null && !filter.trim().isEmpty()) {
-            String f = filter.trim();
-            list = Models.EMOJI_CATEGORIES.values().stream()
-                    .flatMap(Collection::stream)
-                    .filter(em -> em.contains(f))
-                    .toList();
-        } else if ("Mới dùng".equals(currentEmojiCat)) {
-            list = prefs.getRecentEmojis();
-        } else {
-            list = Models.EMOJI_CATEGORIES.getOrDefault(currentEmojiCat, List.of());
+    private void renderEmojiBody() {
+        emojiContentPane.getChildren().clear();
+
+        if ("STICKER".equals(activeEmojiMainTab)) {
+            Label hdr = new Label("Bộ Sticker Cảm Xúc Zalo");
+            hdr.setStyle("-fx-font-size: 13px; -fx-font-weight: 700; -fx-text-fill: #1e293b;");
+            GridPane stGrid = new GridPane();
+            stGrid.setHgap(8);
+            stGrid.setVgap(8);
+            List<String[]> stickers = List.of(
+                    new String[]{"😂", "Cười xỉu"}, new String[]{"😍", "Yêu quá"}, new String[]{"👍", "Tuyệt vời"}, new String[]{"😭", "Huhu"},
+                    new String[]{"🥳", "Chúc mừng"}, new String[]{"🔥", "Cháy quá"}, new String[]{"🙏", "Cảm ơn"}, new String[]{"😎", "Quá ngầu"},
+                    new String[]{"🥺", "Năn nỉ"}, new String[]{"😡", "Giận đó"}, new String[]{"💪", "Cố lên"}, new String[]{"☕", "Cà phê"}
+            );
+            int c = 0, r = 0;
+            for (String[] st : stickers) {
+                VBox cell = new VBox(4, ColorEmojiManager.createEmojiNode(st[0], 42));
+                Label lbl = new Label(st[1]);
+                lbl.setStyle("-fx-font-size: 11px; -fx-font-weight: 600; -fx-text-fill: #475569;");
+                cell.getChildren().add(lbl);
+                cell.setAlignment(Pos.CENTER);
+                cell.setMinSize(76, 74);
+                cell.setPrefSize(76, 74);
+                cell.setStyle("-fx-background-color: #f8fafc; -fx-background-radius: 10px; -fx-cursor: hand;");
+                cell.setOnMouseEntered(ev -> cell.setStyle("-fx-background-color: #edf4ff; -fx-background-radius: 10px; -fx-cursor: hand;"));
+                cell.setOnMouseExited(ev -> cell.setStyle("-fx-background-color: #f8fafc; -fx-background-radius: 10px; -fx-cursor: hand;"));
+                cell.setOnMouseClicked(ev -> sendInstantEmojiOrSticker(st[0]));
+                stGrid.add(cell, c++, r);
+                if (c >= 4) { c = 0; r++; }
+            }
+            emojiContentPane.getChildren().addAll(hdr, stGrid);
+            return;
         }
 
+        if ("GIF".equals(activeEmojiMainTab)) {
+            Label hdr = new Label("Phản ứng nhanh GIF / Biểu cảm");
+            hdr.setStyle("-fx-font-size: 13px; -fx-font-weight: 700; -fx-text-fill: #1e293b;");
+            GridPane gifGrid = new GridPane();
+            gifGrid.setHgap(8);
+            gifGrid.setVgap(8);
+            List<String[]> gifs = List.of(
+                    new String[]{"🎉", "CHÚC MỪNG! 🎉"}, new String[]{"😂", "HAHAHA 😂😂"},
+                    new String[]{"❤️", "MÃI YÊU ❤️"}, new String[]{"👍", "CHUẨN BÀI 👍"},
+                    new String[]{"🔥", "QUÁ ĐỈNH 🔥"}, new String[]{"😭", "TOANG RỒI 😭"}
+            );
+            int c = 0, r = 0;
+            for (String[] g : gifs) {
+                HBox pill = new HBox(10, ColorEmojiManager.createEmojiNode(g[0], 30));
+                Label txt = new Label(g[1]);
+                txt.setStyle("-fx-font-size: 12.5px; -fx-font-weight: 700; -fx-text-fill: #081c36;");
+                pill.getChildren().add(txt);
+                pill.setAlignment(Pos.CENTER_LEFT);
+                pill.setPadding(new Insets(10, 12, 10, 12));
+                pill.setPrefWidth(160);
+                pill.setStyle("-fx-background-color: #f1f5f9; -fx-background-radius: 10px; -fx-cursor: hand;");
+                pill.setOnMouseEntered(ev -> pill.setStyle("-fx-background-color: #e4efff; -fx-background-radius: 10px; -fx-cursor: hand;"));
+                pill.setOnMouseExited(ev -> pill.setStyle("-fx-background-color: #f1f5f9; -fx-background-radius: 10px; -fx-cursor: hand;"));
+                pill.setOnMouseClicked(ev -> sendInstantEmojiOrSticker(g[1]));
+                gifGrid.add(pill, c++, r);
+                if (c >= 2) { c = 0; r++; }
+            }
+            emojiContentPane.getChildren().addAll(hdr, gifGrid);
+            return;
+        }
+
+        // Tab EMOJI: Gần đây + Danh mục hiện tại (8 cột icon màu thật Twemoji)
+        List<String> recents = prefs.getRecentEmojis();
+        if (!recents.isEmpty() && "Cảm xúc".equals(currentEmojiCat)) {
+            Label recLbl = new Label("Gần đây");
+            recLbl.setStyle("-fx-font-size: 12.5px; -fx-font-weight: 700; -fx-text-fill: #475569;");
+            emojiContentPane.getChildren().addAll(recLbl, buildColorEmojiGridPane(recents.subList(0, Math.min(8, recents.size()))));
+        }
+
+        Label catHdr = new Label(currentEmojiCat);
+        catHdr.setStyle("-fx-font-size: 13px; -fx-font-weight: 700; -fx-text-fill: #1e293b;");
+        List<String> list = Models.EMOJI_CATEGORIES.getOrDefault(currentEmojiCat, List.of());
+        emojiContentPane.getChildren().addAll(catHdr, buildColorEmojiGridPane(list));
+    }
+
+    private GridPane buildColorEmojiGridPane(List<String> emojis) {
+        GridPane grid = new GridPane();
+        grid.setHgap(2);
+        grid.setVgap(2);
         int col = 0, row = 0;
-        for (String em : list) {
-            Button b = new Button(em);
-            b.setStyle("-fx-background-color: transparent; -fx-font-size: 20px; -fx-padding: 3px; -fx-cursor: hand;");
+        for (String em : emojis) {
+            Button b = new Button();
+            b.setMinSize(39, 36);
+            b.setPrefSize(39, 36);
+            b.setMaxSize(39, 36);
+            b.setGraphic(ColorEmojiManager.createEmojiNode(em, 25));
+            b.setStyle("-fx-background-color: transparent; -fx-background-radius: 8px; -fx-padding: 0; -fx-cursor: hand;");
+            b.setOnMouseEntered(e -> b.setStyle("-fx-background-color: #eef4ff; -fx-background-radius: 8px; -fx-padding: 0; -fx-cursor: hand;"));
+            b.setOnMouseExited(e -> b.setStyle("-fx-background-color: transparent; -fx-background-radius: 8px; -fx-padding: 0; -fx-cursor: hand;"));
             b.setOnAction(e -> insertEmoji(em));
-            emojiGrid.add(b, col, row);
+            grid.add(b, col, row);
             col++;
             if (col >= 8) {
                 col = 0;
                 row++;
             }
+        }
+        return grid;
+    }
+
+    private void sendInstantEmojiOrSticker(String content) {
+        emojiPopup.hide();
+        if (state.currentConvId == null || content == null || content.isBlank()) return;
+        Conversation conv = state.conversations.get(state.currentConvId);
+        if (conv == null) return;
+        MessageItem replyTarget = state.replyTo;
+        clearReply();
+        if ("group".equals(conv.type)) {
+            actions.onSendGroupMessage(conv.id.replace("group:", ""), content, replyTarget);
+        } else {
+            actions.onSendPrivateMessage(conv.name, content, replyTarget);
         }
     }
 
@@ -1249,7 +1432,9 @@ public class ChatAreaPane extends StackPane {
         messageInput.setText(next);
         messageInput.positionCaret(pos + emoji.length());
         prefs.addRecentEmoji(emoji);
-        if ("Mới dùng".equals(currentEmojiCat)) renderEmojiGrid("");
+        if ("EMOJI".equals(activeEmojiMainTab) && "Cảm xúc".equals(currentEmojiCat)) {
+            renderEmojiBody();
+        }
         messageInput.requestFocus();
     }
 
@@ -1258,11 +1443,11 @@ public class ChatAreaPane extends StackPane {
             emojiPopup.hide();
             return;
         }
-        renderEmojiCats();
-        renderEmojiGrid(emojiSearchInput.getText());
+        renderEmojiPickerState();
         javafx.geometry.Bounds b = anchor.localToScreen(anchor.getBoundsInLocal());
         if (b != null) {
-            emojiPopup.show(anchor, b.getMinX(), b.getMinY() - 310);
+            double popH = emojiPickerExpanded ? 516 : 422;
+            emojiPopup.show(anchor, Math.max(8, b.getMinX() - 12), Math.max(8, b.getMinY() - popH));
         }
     }
 
