@@ -751,7 +751,12 @@ public class MessageBubbleFactory {
         if (INLINE_TEXT_EXTS.contains(ext)) {
             VBox previewBox = new VBox(2);
             previewBox.getStyleClass().add("zalo-inline-preview");
-            previewBox.setOnMouseClicked(e -> primaryOpenAction.run());
+            previewBox.setOnMouseClicked(e -> {
+                if (e.getButton() == MouseButton.PRIMARY) {
+                    e.consume();
+                    primaryOpenAction.run();
+                }
+            });
             List<String> cachedLines = textSnippetCache.get(fileId);
             if (cachedLines != null) {
                 populateInlineTextPreview(previewBox, cachedLines);
@@ -773,12 +778,10 @@ public class MessageBubbleFactory {
 
         Node badge = ZaloIcons.fileTypeBadge(mime, filename, 42, 48);
         badge.setStyle("-fx-cursor: hand;");
-        badge.setOnMouseClicked(e -> primaryOpenAction.run());
 
         VBox infoCol = new VBox(3);
         HBox.setHgrow(infoCol, Priority.ALWAYS);
         infoCol.setStyle("-fx-cursor: hand;");
-        infoCol.setOnMouseClicked(e -> primaryOpenAction.run());
 
         Label nameLbl = new Label(filename);
         nameLbl.setStyle("-fx-font-size: 14px; -fx-font-weight: 700; -fx-text-fill: #081c36;");
@@ -805,6 +808,16 @@ public class MessageBubbleFactory {
         actBtns.getChildren().addAll(folderBtn, dlBtn);
 
         mainRow.getChildren().addAll(badge, infoCol, actBtns);
+        mainRow.setOnMouseClicked(e -> {
+            if (e.getButton() != MouseButton.PRIMARY) return;
+            javafx.scene.Node tgt = e.getTarget() instanceof javafx.scene.Node n ? n : null;
+            while (tgt != null && tgt != mainRow) {
+                if (tgt == actBtns) return;
+                tgt = tgt.getParent();
+            }
+            e.consume();
+            primaryOpenAction.run();
+        });
         bubble.getChildren().add(mainRow);
         if (isLastInGroup || msg.starred) {
             bubble.getChildren().add(buildInlineBubbleTimeRow(msg, false));

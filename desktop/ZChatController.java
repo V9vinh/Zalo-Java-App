@@ -2510,17 +2510,36 @@ public class ZChatController {
     }
 
     private void openPathWithDefaultApp(Path path, MessageItem fallbackMsg) {
+        if (path == null || !Files.isRegularFile(path)) {
+            Platform.runLater(() -> toasts.show("Không tìm thấy tệp trên máy.", "error"));
+            return;
+        }
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        if (os.contains("win")) {
+            try {
+                if (java.awt.Desktop.isDesktopSupported()) {
+                    java.awt.Desktop.getDesktop().open(path.toFile());
+                    return;
+                }
+            } catch (Exception ignored) {
+                // Nếu HKCR bị trỏ tới app đã gỡ (vd Foxit cũ), dùng explorer.exe để Windows Shell mở đúng UserChoice (Edge/Office...)
+            }
+            try {
+                new ProcessBuilder("explorer.exe", path.toAbsolutePath().toString()).start();
+                return;
+            } catch (Exception ex) {
+                Platform.runLater(() -> toasts.show("Không mở được tệp bằng ứng dụng trên máy: " + ex.getMessage(), "error"));
+                return;
+            }
+        }
         try {
             if (java.awt.Desktop.isDesktopSupported()) {
                 java.awt.Desktop.getDesktop().open(path.toFile());
             } else {
-                Platform.runLater(() -> openFilePreview(fallbackMsg));
+                Platform.runLater(() -> toasts.show("Hệ thống không hỗ trợ mở tệp trực tiếp.", "error"));
             }
         } catch (Exception openEx) {
-            Platform.runLater(() -> {
-                toasts.show("Đang mở bằng trình xem tích hợp trong ZChat...", "info");
-                openFilePreview(fallbackMsg);
-            });
+            Platform.runLater(() -> toasts.show("Không mở được tệp bằng ứng dụng mặc định: " + openEx.getMessage(), "error"));
         }
     }
 
@@ -2528,6 +2547,13 @@ public class ZChatController {
         if (msg == null || msg.fileId == null || msg.fileId.isBlank()) return;
         Path existingLocal = prefs.getDownloadedLocalPath(msg.fileId, msg.filename);
         if (existingLocal != null && Files.isRegularFile(existingLocal)) {
+            String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+            if (os.contains("win")) {
+                try {
+                    new ProcessBuilder("explorer.exe", "/select," + existingLocal.toAbsolutePath()).start();
+                    return;
+                } catch (Exception ignored) { }
+            }
             try {
                 Path folder = existingLocal.getParent();
                 if (folder != null && java.awt.Desktop.isDesktopSupported()) {
