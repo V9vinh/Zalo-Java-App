@@ -5,6 +5,7 @@ import desktop.state.AppState;
 import desktop.state.ClientPreferencesStore;
 import desktop.state.Models;
 import desktop.state.Models.*;
+import desktop.util.ColorEmojiManager;
 import javafx.animation.PauseTransition;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -12,6 +13,8 @@ import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
+import javafx.scene.shape.Rectangle;
+import javafx.scene.text.TextFlow;
 import javafx.util.Duration;
 
 import java.time.Instant;
@@ -555,10 +558,8 @@ public class ConversationListPane extends VBox {
             info.getChildren().add(strangerTag);
         }
 
-        Label lastLbl = new Label(conv.lastMsg != null && !conv.lastMsg.isEmpty() ? conv.lastMsg : "Chưa có tin nhắn");
-        lastLbl.getStyleClass().add(isUnread ? "conv-last-unread" : "conv-last");
-        lastLbl.setMaxWidth(185);
-        info.getChildren().add(lastLbl);
+        String previewStr = conv.lastMsg != null && !conv.lastMsg.isEmpty() ? conv.lastMsg : "Chưa có tin nhắn";
+        info.getChildren().add(buildLastMessagePreviewNode(previewStr, isUnread));
 
         VBox meta = new VBox(5);
         meta.setAlignment(Pos.TOP_RIGHT);
@@ -591,5 +592,36 @@ public class ConversationListPane extends VBox {
         row.getChildren().addAll(avatar, info, meta);
         row.setOnMouseClicked(e -> actions.onSelectConversation(conv.id));
         return row;
+    }
+
+    private Node buildLastMessagePreviewNode(String previewStr, boolean isUnread) {
+        String singleLine = previewStr.replace('\r', ' ').replace('\n', ' ').trim();
+        boolean hasEmoji = false;
+        for (int i = 0; i < singleLine.length(); ) {
+            int cp = singleLine.codePointAt(i);
+            if (ColorEmojiManager.isEmojiStartCodePoint(cp)) {
+                hasEmoji = true;
+                break;
+            }
+            i += Character.charCount(cp);
+        }
+        if (!hasEmoji) {
+            Label lastLbl = new Label(singleLine);
+            lastLbl.getStyleClass().add(isUnread ? "conv-last-unread" : "conv-last");
+            lastLbl.setMaxWidth(185);
+            return lastLbl;
+        }
+        TextFlow flow = new TextFlow();
+        String textStyle = isUnread
+                ? "-fx-fill: #081c36; -fx-font-size: 13px; -fx-font-weight: 600;"
+                : "-fx-fill: #758398; -fx-font-size: 13px;";
+        ColorEmojiManager.appendTextWithColorEmojis(flow, singleLine, textStyle, 14);
+        HBox clipBox = new HBox(flow);
+        clipBox.setAlignment(Pos.CENTER_LEFT);
+        clipBox.setMaxWidth(185);
+        clipBox.setPrefHeight(19);
+        clipBox.setMaxHeight(19);
+        clipBox.setClip(new Rectangle(185, 19));
+        return clipBox;
     }
 }

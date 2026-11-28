@@ -474,36 +474,30 @@ public class MessageBubbleFactory {
 
         String rawContent = Objects.toString(msg.content, "");
         boolean pureEmoji = ColorEmojiManager.isPureEmojiMessage(rawContent);
-        if (pureEmoji && replyCard == null && (searchQuery == null || searchQuery.isBlank())) {
-            List<String> clusters = ColorEmojiManager.extractEmojiClusters(rawContent);
-            double emojiSize = clusters.size() == 1 ? 46 : 34;
-            HBox emojiBox = new HBox(4);
-            emojiBox.setAlignment(isMine ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT);
-            emojiBox.getStyleClass().add("msg-bubble-pure-emoji");
-            if (isActiveSearchMatch)
-                emojiBox.getStyleClass().add("msg-bubble-search-match");
-            emojiBox.setPickOnBounds(true);
-            for (String cluster : clusters) {
-                emojiBox.getChildren().add(ColorEmojiManager.createEmojiNode(cluster, emojiSize));
-            }
-            return wrapMediaWithMeta(emojiBox, msg, isMine, isLastInGroup);
-        }
 
         VBox bubble = new VBox(5);
         bubble.getStyleClass().add(isMine ? "msg-bubble-mine" : "msg-bubble-theirs");
+        if (pureEmoji && (searchQuery == null || searchQuery.isBlank())) {
+            bubble.getStyleClass().add("msg-bubble-emoji");
+            bubble.setMinWidth(Region.USE_COMPUTED_SIZE);
+        } else {
+            bubble.setMinWidth(48);
+        }
         if (isActiveSearchMatch)
             bubble.getStyleClass().add("msg-bubble-search-match");
-        bubble.setMinWidth(72);
         bubble.setMaxWidth(520);
 
         if (replyCard != null)
             bubble.getChildren().add(replyCard);
 
         if (pureEmoji && (searchQuery == null || searchQuery.isBlank())) {
-            TextFlow emojiFlow = new TextFlow();
-            ColorEmojiManager.appendTextWithColorEmojis(emojiFlow, rawContent.trim(),
-                    "-fx-fill: #081c36; -fx-font-size: 14px;", 30);
-            bubble.getChildren().add(emojiFlow);
+            List<String> clusters = ColorEmojiManager.extractEmojiClusters(rawContent);
+            HBox emojiRow = new HBox(4);
+            emojiRow.setAlignment(Pos.CENTER_LEFT);
+            for (String cluster : clusters) {
+                emojiRow.getChildren().add(ColorEmojiManager.createEmojiNode(cluster, 28));
+            }
+            bubble.getChildren().add(emojiRow);
         } else {
             TextFlow tf = buildRichMessageText(rawContent, searchQuery);
             bubble.getChildren().add(tf);
@@ -518,7 +512,7 @@ public class MessageBubbleFactory {
 
         if (isLastInGroup || msg.starred) {
             HBox meta = new HBox(6);
-            meta.setAlignment(isMine ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT);
+            meta.setAlignment(Pos.CENTER_LEFT);
             if (msg.starred) {
                 Label star = new Label("★");
                 star.setStyle("-fx-text-fill: #f5a623; -fx-font-size: 11px;");
@@ -859,14 +853,16 @@ public class MessageBubbleFactory {
         muteMiniBtn.setMinSize(28, 28);
         muteMiniBtn.setPrefSize(28, 28);
         muteMiniBtn.setMaxSize(28, 28);
-        muteMiniBtn.setStyle("-fx-background-color: rgba(255,255,255,0.12); -fx-background-radius: 6px; -fx-cursor: hand; -fx-padding: 0;");
+        muteMiniBtn.setStyle(
+                "-fx-background-color: rgba(255,255,255,0.12); -fx-background-radius: 6px; -fx-cursor: hand; -fx-padding: 0;");
         muteMiniBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_VOLUME_ON, 14, Color.WHITE, 2.0));
         muteMiniBtn.setTooltip(new Tooltip("Bật / Tắt tiếng"));
         Button fullMiniBtn = new Button();
         fullMiniBtn.setMinSize(28, 28);
         fullMiniBtn.setPrefSize(28, 28);
         fullMiniBtn.setMaxSize(28, 28);
-        fullMiniBtn.setStyle("-fx-background-color: rgba(255,255,255,0.16); -fx-background-radius: 6px; -fx-cursor: hand; -fx-padding: 0;");
+        fullMiniBtn.setStyle(
+                "-fx-background-color: rgba(255,255,255,0.16); -fx-background-radius: 6px; -fx-cursor: hand; -fx-padding: 0;");
         fullMiniBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_EXPAND, 14, Color.WHITE, 2.0));
         fullMiniBtn.setTooltip(new Tooltip("Phóng to toàn màn hình"));
         Region mSp = new Region();
@@ -1099,7 +1095,8 @@ public class MessageBubbleFactory {
         card.setMaxWidth(360);
         card.setPrefWidth(340);
 
-        // Mặc định ban đầu: icon + domain; khi tải xong OpenGraph -> ảnh banner + tiêu đề đậm + mô tả + domain giống ảnh Zalo PC
+        // Mặc định ban đầu: icon + domain; khi tải xong OpenGraph -> ảnh banner + tiêu
+        // đề đậm + mô tả + domain giống ảnh Zalo PC
         StackPane previewImgWrap = new StackPane();
         previewImgWrap.setVisible(false);
         previewImgWrap.setManaged(false);
