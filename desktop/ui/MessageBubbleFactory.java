@@ -5,6 +5,7 @@ import desktop.state.AppState;
 import desktop.state.ClientPreferencesStore;
 import desktop.state.Models;
 import desktop.state.Models.*;
+import desktop.util.LinkPreviewFetcher;
 import desktop.util.LocalMediaTranscoder;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -346,7 +347,8 @@ public class MessageBubbleFactory {
             bubbleRow.getChildren().addAll(bubbleWithCornerReaction, hoverActions);
         }
 
-        // Right click menu trên bong bóng (dùng addEventHandler để không ghi đè click mở ảnh/video/file)
+        // Right click menu trên bong bóng (dùng addEventHandler để không ghi đè click
+        // mở ảnh/video/file)
         if (msg.messageId != null && !state.multiSelectMode) {
             bubbleNode.addEventHandler(MouseEvent.MOUSE_CLICKED, e -> {
                 if (e.getButton() == MouseButton.SECONDARY) {
@@ -628,8 +630,10 @@ public class MessageBubbleFactory {
             cloudQuickDl.setTooltip(new Tooltip(imgLocal ? "Đã tải về máy — mở thư mục" : "Tải ảnh về Downloads"));
             cloudQuickDl.setOnAction(e -> {
                 e.consume();
-                if (imgLocal) actions.onOpenFileFolderOrSaveAs(msg);
-                else actions.onDownloadFileDirect(msg);
+                if (imgLocal)
+                    actions.onOpenFileFolderOrSaveAs(msg);
+                else
+                    actions.onDownloadFileDirect(msg);
             });
             StackPane.setAlignment(cloudQuickDl, Pos.BOTTOM_LEFT);
             StackPane.setMargin(cloudQuickDl, new Insets(7));
@@ -1065,7 +1069,7 @@ public class MessageBubbleFactory {
         return bubble;
     }
 
-    private HBox buildLinkPreviewCard(String href, String displayUrl) {
+    private Node buildLinkPreviewCard(String href, String displayUrl) {
         String host = displayUrl;
         try {
             URI u = URI.create(href);
@@ -1074,29 +1078,84 @@ public class MessageBubbleFactory {
         } catch (Exception ignored) {
         }
 
-        HBox card = new HBox(10);
+        VBox card = new VBox(8);
         card.getStyleClass().add("zalo-link-card");
-        card.setAlignment(Pos.CENTER_LEFT);
         card.setMaxWidth(360);
+        card.setPrefWidth(340);
 
+        // Mặc định ban đầu: icon + domain; khi tải xong OpenGraph -> ảnh banner + tiêu đề đậm + mô tả + domain giống ảnh Zalo PC
+        StackPane previewImgWrap = new StackPane();
+        previewImgWrap.setVisible(false);
+        previewImgWrap.setManaged(false);
+        previewImgWrap.setStyle("-fx-background-color: #ffffff; -fx-background-radius: 6px;");
+
+        HBox compactHeader = new HBox(10);
+        compactHeader.setAlignment(Pos.CENTER_LEFT);
         StackPane icoBox = new StackPane(ZaloIcons.strokeIcon(ZaloIcons.P_LINK, 18, Color.web("#0068ff"), 2.0));
-        icoBox.setMinSize(38, 38);
-        icoBox.setPrefSize(38, 38);
-        icoBox.setMaxSize(38, 38);
+        icoBox.setMinSize(36, 36);
+        icoBox.setPrefSize(36, 36);
+        icoBox.setMaxSize(36, 36);
         icoBox.setStyle("-fx-background-color: #eaf3ff; -fx-background-radius: 8px;");
 
-        VBox textCol = new VBox(2);
+        VBox textCol = new VBox(3);
         HBox.setHgrow(textCol, Priority.ALWAYS);
-        Label hostTitle = new Label(host.toUpperCase(Locale.ROOT));
-        hostTitle.setStyle("-fx-font-size: 12px; -fx-font-weight: 700; -fx-text-fill: #081c36;");
+        Label titleLbl = new Label(host.toUpperCase(Locale.ROOT));
+        titleLbl.setWrapText(true);
+        titleLbl.setStyle("-fx-font-size: 13.5px; -fx-font-weight: 700; -fx-text-fill: #081c36;");
+        Label descLbl = new Label("");
+        descLbl.setWrapText(true);
+        descLbl.setStyle("-fx-font-size: 12px; -fx-text-fill: #52627a;");
+        descLbl.setVisible(false);
+        descLbl.setManaged(false);
         Label domainLbl = new Label(host);
         domainLbl.setStyle("-fx-font-size: 12px; -fx-text-fill: #0068ff; -fx-font-weight: 600;");
-        textCol.getChildren().addAll(hostTitle, domainLbl);
+        textCol.getChildren().addAll(titleLbl, descLbl, domainLbl);
 
-        card.getChildren().addAll(icoBox, textCol);
+        compactHeader.getChildren().addAll(icoBox, textCol);
+        card.getChildren().addAll(previewImgWrap, compactHeader);
+
         card.setOnMouseClicked(e -> {
             e.consume();
             openExternalUrl(href);
+        });
+
+        LinkPreviewFetcher.fetchAsync(href).thenAccept(data -> {
+            if (data == null)
+                return;
+            javafx.application.Platform.runLater(() -> {
+                if (data.title() != null && !data.title().isBlank()) {
+                    titleLbl.setText(data.title());
+                }
+                if (data.description() != null && !data.description().isBlank()) {
+                    descLbl.setText(data.description());
+                    descLbl.setVisible(true);
+                    descLbl.setManaged(true);
+                }
+                if (data.host() != null && !data.host().isBlank()) {
+                    domainLbl.setText(data.host());
+                }
+                if (data.previewImage() != null && !data.previewImage().isError()
+                        && data.previewImage().getWidth() > 0) {
+                    Image img = data.previewImage();
+                    ImageView iv = new ImageView(img);
+                    iv.setPreserveRatio(true);
+                    double targetW = 328;
+                    double scale = targetW / Math.max(1.0, img.getWidth());
+                    double targetH = Math.min(185.0, Math.max(70.0, img.getHeight() * scale));
+                    iv.setFitWidth(targetW);
+                    iv.setFitHeight(targetH);
+                    Rectangle clip = new Rectangle(targetW, targetH);
+                    clip.setArcWidth(12);
+                    clip.setArcHeight(12);
+                    iv.setClip(clip);
+                    previewImgWrap.getChildren().setAll(iv);
+                    previewImgWrap.setVisible(true);
+                    previewImgWrap.setManaged(true);
+
+                    icoBox.setVisible(false);
+                    icoBox.setManaged(false);
+                }
+            });
         });
         return card;
     }

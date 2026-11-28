@@ -741,12 +741,14 @@ public class DatabaseManager {
 
     public synchronized List<Map<String,Object>> getMessagesForUser(String convId, int limit, String username) {
         String sql = """
-            SELECT id, conv_id, sender, receiver, type, content, file_id, filename, file_size, mime_type, created_at, reply_to_id, reply_to_username, reply_to_content,
-                   EXISTS(SELECT 1 FROM starred_messages sm WHERE sm.message_id=m.id AND sm.username=?) AS is_starred
-            FROM messages m WHERE conv_id = ? AND created_at > COALESCE(
-              (SELECT deleted_at FROM conversation_user_state s WHERE s.username=? AND s.conv_id=m.conv_id),''
-            ) AND NOT EXISTS (SELECT 1 FROM message_user_hidden h WHERE h.message_id=m.id AND h.username=?)
-            ORDER BY created_at ASC LIMIT ?
+            SELECT * FROM (
+                SELECT id, conv_id, sender, receiver, type, content, file_id, filename, file_size, mime_type, created_at, reply_to_id, reply_to_username, reply_to_content,
+                       EXISTS(SELECT 1 FROM starred_messages sm WHERE sm.message_id=m.id AND sm.username=?) AS is_starred
+                FROM messages m WHERE conv_id = ? AND created_at > COALESCE(
+                  (SELECT deleted_at FROM conversation_user_state s WHERE s.username=? AND s.conv_id=m.conv_id),''
+                ) AND NOT EXISTS (SELECT 1 FROM message_user_hidden h WHERE h.message_id=m.id AND h.username=?)
+                ORDER BY created_at DESC LIMIT ?
+            ) sub ORDER BY created_at ASC
         """;
         List<Map<String,Object>> result=new ArrayList<>();
         try(PreparedStatement ps=conn.prepareStatement(sql)){

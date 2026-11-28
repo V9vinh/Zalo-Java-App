@@ -560,7 +560,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         }
 
         // Load from DB first
-        List<Map<String, Object>> dbMessages = db.getMessagesForUser(convId, 300, username);
+        List<Map<String, Object>> dbMessages = db.getMessagesForUser(convId, 1000, username);
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("type", "history");
         response.put("conversationId", convId);
