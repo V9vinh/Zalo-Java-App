@@ -1,6 +1,5 @@
 package webapp.runtime;
 
-import jakarta.annotation.PreDestroy;
 import model.Group;
 
 import java.io.*;
@@ -233,7 +232,6 @@ public class P2PAndMulticastManager {
         }
     }
 
-    @PreDestroy
     public void shutdown() {
         for (String user : new ArrayList<>(userNodes.keySet())) {
             unregisterUserNode(user);

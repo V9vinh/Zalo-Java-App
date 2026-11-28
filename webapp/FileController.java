@@ -4,30 +4,44 @@ import com.google.gson.Gson;
 import model.ChatMessage;
 import model.Group;
 import model.MessageType;
-import org.springframework.http.ResponseEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.socket.TextMessage;
-import org.springframework.web.socket.WebSocketSession;
 import server.DatabaseManager;
 import webapp.runtime.EmbeddedFtpServer;
+import webapp.runtime.PureWsSession;
 
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 
 /**
- * REST controller cho upload/download file.
+ * Controller thuần Java cho upload/download/preview file qua HTTP/HTTPS + FTP Server (:2121):
  * Upload: POST /api/files/upload  (multipart/form-data)
  * Download: GET /api/files/{fileId}
- * Shared files: GET /api/files/shared/{convId}
- * File được lưu trong thư mục riêng theo conversation.
+ * Preview: GET /api/files/{fileId}/preview
  */
-@RestController
-@RequestMapping("/api/files")
 public class FileController {
+
+    public record UploadedPart(String filename, String contentType, byte[] bytes) {
+        public boolean isEmpty() { return bytes == null || bytes.length == 0; }
+        public long getSize() { return bytes == null ? 0 : bytes.length; }
+        public String getOriginalFilename() { return filename; }
+        public String getContentType() { return contentType; }
+        public byte[] getBytes() { return bytes == null ? new byte[0] : bytes; }
+    }
+
+    public record HttpResult(int status, Map<String, String> headers, byte[] body) {
+        private static final Gson JSON_GSON = new Gson();
+        public static HttpResult ok(byte[] body, String contentType) {
+            return new HttpResult(200, Map.of("Content-Type", contentType), body);
+        }
+        public static HttpResult json(int status, Object obj) {
+            byte[] b = JSON_GSON.toJson(obj).getBytes(StandardCharsets.UTF_8);
+            return new HttpResult(status, Map.of("Content-Type", "application/json; charset=UTF-8"), b);
+        }
+        public static HttpResult status(int status) {
+            return new HttpResult(status, Map.of(), new byte[0]);
+        }
+    }
 
     private static final Path UPLOAD_DIR = Path.of("uploads");
     private static final long MAX_FILE_SIZE = 50 * 1024 * 1024; // 50 MB
@@ -48,9 +62,8 @@ public class FileController {
     }
 
     /** Kiểm tra trạng thái hoạt động của FTP Server trên cổng 2121. */
-    @GetMapping("/ftp-status")
-    public ResponseEntity<?> ftpStatus() {
-        return ResponseEntity.ok(Map.of(
+    public HttpResult ftpStatus() {
+        return HttpResult.json(200, Map.of(
                 "protocol", "FTP (RFC 959)",
                 "port", ftpServer != null ? ftpServer.getPort() : EmbeddedFtpServer.DEFAULT_FTP_PORT,
                 "running", ftpServer != null && ftpServer.isRunning(),
@@ -96,30 +109,32 @@ public class FileController {
     }
 
     /** Upload file và tuỳ chọn chia sẻ ngay cho người dùng/nhóm. */
-    @PostMapping("/upload")
-    public ResponseEntity<?> upload(
-            @RequestParam("file") MultipartFile file,
-            @RequestParam(value = "uploader") String uploader,
-            @RequestParam(value = "to", required = false) String to,
-            @RequestParam(value = "groupId", required = false) String groupId,
-            @RequestParam(value = "conversationId", required = false) String conversationId
+    public HttpResult upload(
+            UploadedPart file,
+            String uploader,
+            String to,
+            String groupId,
+            String conversationId
     ) {
+        if (uploader == null || uploader.isBlank()) {
+            return HttpResult.json(401, Map.of("error", "Bạn chưa đăng nhập hoặc đã đăng xuất."));
+        }
         var uploaderSession = wsHandler.getSessions().get(uploader);
         if (uploaderSession == null || !uploaderSession.isOpen()) {
-            return ResponseEntity.status(401).body(Map.of("error", "Bạn chưa đăng nhập hoặc đã đăng xuất."));
+            return HttpResult.json(401, Map.of("error", "Bạn chưa đăng nhập hoặc đã đăng xuất."));
         }
         if (groupId != null && !groupId.isBlank()) {
             Group targetGroup = wsHandler.getGroups().get(groupId);
             if (targetGroup == null || !targetGroup.hasMember(uploader)) {
-                return ResponseEntity.status(403).body(Map.of("error", "Bạn không thuộc nhóm nhận file này."));
+                return HttpResult.json(403, Map.of("error", "Bạn không thuộc nhóm nhận file này."));
             }
         } else if (to != null && !to.isBlank()) {
-            if (to.equals(uploader)) return ResponseEntity.badRequest().body(Map.of("error", "Không thể gửi file cho chính mình."));
+            if (to.equals(uploader)) return HttpResult.json(400, Map.of("error", "Không thể gửi file cho chính mình."));
             if (DatabaseManager.getInstance().isBlockedEitherWay(uploader, to))
-                return ResponseEntity.status(403).body(Map.of("error", "Không thể gửi tệp vì một trong hai người đã chặn người còn lại."));
+                return HttpResult.json(403, Map.of("error", "Không thể gửi tệp vì một trong hai người đã chặn người còn lại."));
         }
-        if (file.isEmpty()) return ResponseEntity.badRequest().body(Map.of("error", "File rỗng."));
-        if (file.getSize() > MAX_FILE_SIZE) return ResponseEntity.badRequest().body(Map.of("error", "File vượt quá 50 MB."));
+        if (file == null || file.isEmpty()) return HttpResult.json(400, Map.of("error", "File rỗng."));
+        if (file.getSize() > MAX_FILE_SIZE) return HttpResult.json(400, Map.of("error", "File vượt quá 50 MB."));
 
         // Xác định thư mục lưu file theo conversation
         Path targetDir;
@@ -143,14 +158,14 @@ public class FileController {
         String storedName = fileId + (ext.isEmpty() ? "" : "." + ext);
         Path dest = targetDir.resolve(storedName);
 
-        try {
-            byte[] fileBytes = file.getBytes();
-            boolean storedViaFtp = ftpServer != null && ftpServer.uploadViaFtp(ftpSubDir, storedName, fileBytes);
-            if (!storedViaFtp) {
+        byte[] fileBytes = file.getBytes();
+        boolean storedViaFtp = ftpServer != null && ftpServer.uploadViaFtp(ftpSubDir, storedName, fileBytes);
+        if (!storedViaFtp) {
+            try {
                 Files.write(dest, fileBytes);
+            } catch (IOException e) {
+                return HttpResult.json(500, Map.of("error", "Không thể lưu file lên FTP Server: " + e.getMessage()));
             }
-        } catch (IOException e) {
-            return ResponseEntity.internalServerError().body(Map.of("error", "Không thể lưu file lên FTP Server: " + e.getMessage()));
         }
 
         String mimeType = file.getContentType() != null ? file.getContentType() : "application/octet-stream";
@@ -174,7 +189,7 @@ public class FileController {
         wsHandler.recordHistory(convId, notify);
         notifyFileShare(notify, uploader, to, groupId);
 
-        return ResponseEntity.ok(Map.of(
+        return HttpResult.json(200, Map.of(
                 "fileId", fileId,
                 "filename", originalFilename,
                 "fileSize", fileSize,
@@ -184,23 +199,23 @@ public class FileController {
     }
 
     /** Upload ảnh đại diện hoặc ảnh bìa cho tài khoản đang đăng nhập (hoặc ảnh đại diện nhóm). */
-    @PostMapping("/avatar")
-    public ResponseEntity<?> uploadAvatar(@RequestParam("file") MultipartFile file,
-                                          @RequestParam("uploader") String uploader,
-                                          @RequestParam(value = "target", required = false, defaultValue = "avatar") String target,
-                                          @RequestParam(value = "groupId", required = false) String groupId) {
+    public HttpResult uploadAvatar(UploadedPart file,
+                                   String uploader,
+                                   String target,
+                                   String groupId) {
+        if (uploader == null || uploader.isBlank()) return HttpResult.json(401, Map.of("error", "Bạn chưa đăng nhập."));
         var active = wsHandler.getSessions().get(uploader);
         if (active == null || !active.isOpen())
-            return ResponseEntity.status(401).body(Map.of("error", "Bạn chưa đăng nhập."));
+            return HttpResult.json(401, Map.of("error", "Bạn chưa đăng nhập."));
         if (file == null || file.isEmpty() || file.getSize() > 5 * 1024 * 1024)
-            return ResponseEntity.badRequest().body(Map.of("error", "Ảnh không hợp lệ hoặc vượt quá 5 MB."));
+            return HttpResult.json(400, Map.of("error", "Ảnh không hợp lệ hoặc vượt quá 5 MB."));
         String mime = file.getContentType() == null ? "" : file.getContentType();
         if (!mime.startsWith("image/"))
-            return ResponseEntity.badRequest().body(Map.of("error", "Chỉ chấp nhận tệp ảnh."));
+            return HttpResult.json(400, Map.of("error", "Chỉ chấp nhận tệp ảnh."));
         if ("group".equalsIgnoreCase(target) && (groupId == null || groupId.isBlank()
                 || wsHandler.getGroups().get(groupId) == null
                 || !wsHandler.getGroups().get(groupId).hasMember(uploader))) {
-            return ResponseEntity.status(403).body(Map.of("error", "Bạn không có quyền đổi ảnh đại diện nhóm này."));
+            return HttpResult.json(403, Map.of("error", "Bạn không có quyền đổi ảnh đại diện nhóm này."));
         }
         try {
             Path dir = UPLOAD_DIR.resolve("avatars");
@@ -221,29 +236,26 @@ public class FileController {
             if ("cover".equalsIgnoreCase(target)) {
                 List<String> oldFiles = DatabaseManager.getInstance().updateProfile(uploader, null, url, null);
                 oldFiles.forEach(FileController::deleteStoredFile);
-                return ResponseEntity.ok(Map.of("avatarUrl", url, "coverUrl", url, "target", "cover"));
+                return HttpResult.json(200, Map.of("avatarUrl", url, "coverUrl", url, "target", "cover"));
             } else if ("group".equalsIgnoreCase(target)) {
-                return ResponseEntity.ok(Map.of("avatarUrl", url, "groupId", groupId, "target", "group"));
+                return HttpResult.json(200, Map.of("avatarUrl", url, "groupId", groupId, "target", "group"));
             } else {
                 List<String> oldFiles = DatabaseManager.getInstance().updateProfile(uploader, url, null, null);
                 oldFiles.forEach(FileController::deleteStoredFile);
-                return ResponseEntity.ok(Map.of("avatarUrl", url, "target", "avatar"));
+                return HttpResult.json(200, Map.of("avatarUrl", url, "target", "avatar"));
             }
         } catch (IOException e) {
-            return ResponseEntity.internalServerError().body(Map.of("error", "Không thể lưu ảnh."));
+            return HttpResult.json(500, Map.of("error", "Không thể lưu ảnh."));
         }
     }
 
     /** Download file theo fileId. */
-    @GetMapping("/{fileId}")
-    public ResponseEntity<?> download(@PathVariable String fileId,
-                                      @RequestParam(value = "inline", required = false, defaultValue = "false") boolean forceInline,
-                                      @RequestHeader(value = "Range", required = false) String range) {
+    public HttpResult download(String fileId, boolean forceInline, String range) {
         FileMetadata meta = resolveMetadata(fileId);
-        if (meta == null) return ResponseEntity.notFound().build();
+        if (meta == null) return HttpResult.status(404);
 
         Path filePath = Path.of(meta.storedName());
-        if (!Files.exists(filePath)) return ResponseEntity.notFound().build();
+        if (!Files.exists(filePath)) return HttpResult.status(404);
 
         try {
             long total = Files.size(filePath);
@@ -268,27 +280,23 @@ public class FileController {
                         end = bounds.length > 1 && !bounds[1].isBlank() ? Long.parseLong(bounds[1]) : total - 1;
                     }
                     if (start < 0 || start >= total || end < start) {
-                        HttpHeaders invalid = new HttpHeaders();
-                        invalid.add(HttpHeaders.CONTENT_RANGE, "bytes */" + total);
-                        return new ResponseEntity<>(null, invalid, HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE);
+                        return new HttpResult(416, Map.of("Content-Range", "bytes */" + total), new byte[0]);
                     }
                     end = Math.min(end, total - 1);
                     int length = (int)(end - start + 1);
-                byte[] data;
-                try (RandomAccessFile raf = new RandomAccessFile(filePath.toFile(), "r")) {
-                    raf.seek(start); data = new byte[length]; raf.readFully(data);
-                }
-                HttpHeaders headers = new HttpHeaders();
-                headers.add(HttpHeaders.CONTENT_TYPE, meta.mimeType());
-                headers.add(HttpHeaders.CONTENT_DISPOSITION, disposition);
-                headers.add(HttpHeaders.ACCEPT_RANGES, "bytes");
-                headers.add(HttpHeaders.CONTENT_RANGE, "bytes " + start + "-" + end + "/" + total);
-                headers.setContentLength(length);
-                    return new ResponseEntity<>(data, headers, HttpStatus.PARTIAL_CONTENT);
+                    byte[] data;
+                    try (RandomAccessFile raf = new RandomAccessFile(filePath.toFile(), "r")) {
+                        raf.seek(start); data = new byte[length]; raf.readFully(data);
+                    }
+                    Map<String, String> headers = new LinkedHashMap<>();
+                    headers.put("Content-Type", meta.mimeType());
+                    headers.put("Content-Disposition", disposition);
+                    headers.put("Accept-Ranges", "bytes");
+                    headers.put("Content-Range", "bytes " + start + "-" + end + "/" + total);
+                    headers.put("Content-Length", String.valueOf(length));
+                    return new HttpResult(206, headers, data);
                 } catch (NumberFormatException | ArrayIndexOutOfBoundsException ex) {
-                    HttpHeaders invalid = new HttpHeaders();
-                    invalid.add(HttpHeaders.CONTENT_RANGE, "bytes */" + total);
-                    return new ResponseEntity<>(null, invalid, HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE);
+                    return new HttpResult(416, Map.of("Content-Range", "bytes */" + total), new byte[0]);
                 }
             }
             byte[] data = null;
@@ -298,23 +306,22 @@ public class FileController {
             if (data == null) {
                 data = Files.readAllBytes(filePath);
             }
-            return ResponseEntity.ok()
-                    .header("Content-Type", meta.mimeType())
-                    .header("Content-Disposition", disposition)
-                    .header("Content-Length", String.valueOf(data.length))
-                    .header("Accept-Ranges", "bytes")
-                    .body(data);
+            Map<String, String> headers = new LinkedHashMap<>();
+            headers.put("Content-Type", meta.mimeType());
+            headers.put("Content-Disposition", disposition);
+            headers.put("Content-Length", String.valueOf(data.length));
+            headers.put("Accept-Ranges", "bytes");
+            return new HttpResult(200, headers, data);
         } catch (IOException e) {
-            return ResponseEntity.internalServerError().body(Map.of("error", "Không thể đọc file."));
+            return HttpResult.json(500, Map.of("error", "Không thể đọc file."));
         }
     }
 
     /** Lấy metadata của file. */
-    @GetMapping("/{fileId}/info")
-    public ResponseEntity<?> info(@PathVariable String fileId) {
+    public HttpResult info(String fileId) {
         FileMetadata meta = resolveMetadata(fileId);
-        if (meta == null) return ResponseEntity.notFound().build();
-        return ResponseEntity.ok(Map.of(
+        if (meta == null) return HttpResult.status(404);
+        return HttpResult.json(200, Map.of(
                 "fileId", meta.fileId(),
                 "filename", meta.filename(),
                 "fileSize", meta.fileSize(),
@@ -325,19 +332,17 @@ public class FileController {
     }
 
     /** Xem trước nội dung file trực tiếp trên nền tảng (Text/Code, CSV, DOCX, ZIP). */
-    @GetMapping("/{fileId}/preview")
-    public ResponseEntity<?> preview(@PathVariable String fileId) {
+    public HttpResult preview(String fileId) {
         FileMetadata meta = resolveMetadata(fileId);
-        if (meta == null) return ResponseEntity.notFound().build();
+        if (meta == null) return HttpResult.status(404);
         Path filePath = Path.of(meta.storedName());
-        if (!Files.exists(filePath)) return ResponseEntity.notFound().build();
+        if (!Files.exists(filePath)) return HttpResult.status(404);
 
         String fname = meta.filename() != null ? meta.filename() : filePath.getFileName().toString();
         String lower = fname.toLowerCase(Locale.ROOT);
         String ext = getExtension(lower);
 
         try {
-            // 1. Hỗ trợ đọc nội dung văn bản từ file Word (.docx)
             if ("docx".equals(ext)) {
                 String docxText = extractDocxText(filePath);
                 Map<String, Object> res = new LinkedHashMap<>();
@@ -345,10 +350,9 @@ public class FileController {
                 res.put("filename", fname);
                 res.put("fileSize", meta.fileSize());
                 res.put("content", docxText);
-                return ResponseEntity.ok(res);
+                return HttpResult.json(200, res);
             }
 
-            // 2. Hỗ trợ xem cấu trúc danh sách file bên trong file nén (.zip)
             if ("zip".equals(ext)) {
                 List<Map<String, Object>> entries = new ArrayList<>();
                 try (java.util.zip.ZipFile zf = new java.util.zip.ZipFile(filePath.toFile())) {
@@ -369,11 +373,10 @@ public class FileController {
                 res.put("filename", fname);
                 res.put("fileSize", meta.fileSize());
                 res.put("entries", entries);
-                return ResponseEntity.ok(res);
+                return HttpResult.json(200, res);
             }
 
-            // 3. Hỗ trợ đọc file văn bản / code / json / csv / xml / sql / markdown...
-            long maxPreviewBytes = 512 * 1024; // Đọc tối đa 512 KB để hiển thị mượt
+            long maxPreviewBytes = 512 * 1024;
             long totalSize = Files.size(filePath);
             byte[] raw;
             boolean truncated = false;
@@ -388,7 +391,6 @@ public class FileController {
                 raw = Files.readAllBytes(filePath);
             }
 
-            // Kiểm tra xem có phải file nhị phân không
             int nullBytes = 0;
             int sampleLen = Math.min(raw.length, 4096);
             for (int i = 0; i < sampleLen; i++) {
@@ -401,7 +403,7 @@ public class FileController {
             ).contains(ext);
 
             if (!isTextExt && nullBytes > 2) {
-                return ResponseEntity.ok(Map.of(
+                return HttpResult.json(200, Map.of(
                         "mode", "unsupported",
                         "filename", fname,
                         "fileSize", meta.fileSize(),
@@ -409,7 +411,7 @@ public class FileController {
                 ));
             }
 
-            String text = new String(raw, java.nio.charset.StandardCharsets.UTF_8);
+            String text = new String(raw, StandardCharsets.UTF_8);
             Map<String, Object> res = new LinkedHashMap<>();
             res.put("mode", ("csv".equals(ext) || "tsv".equals(ext)) ? "csv" : "text");
             res.put("ext", ext);
@@ -417,9 +419,9 @@ public class FileController {
             res.put("fileSize", meta.fileSize());
             res.put("truncated", truncated);
             res.put("content", text);
-            return ResponseEntity.ok(res);
+            return HttpResult.json(200, res);
         } catch (Exception e) {
-            return ResponseEntity.status(500).body(Map.of("error", "Không thể đọc nội dung tệp: " + e.getMessage()));
+            return HttpResult.json(500, Map.of("error", "Không thể đọc nội dung tệp: " + e.getMessage()));
         }
     }
 
@@ -494,7 +496,7 @@ public class FileController {
     // ── Utilities ─────────────────────────────────────────────────────
 
     private void notifyFileShare(ChatMessage msg, String from, String to, String groupId) {
-        Map<String, WebSocketSession> sessions = wsHandler.getSessions();
+        Map<String, PureWsSession> sessions = wsHandler.getSessions();
         var p2pMulticast = wsHandler.getP2pMulticast();
         try {
             String json = gson.toJson(msg);
@@ -505,22 +507,22 @@ public class FileController {
                         p2pMulticast.sendMulticastGroupMessage(from, group, json);
                     } else {
                         for (String member : group.getMembers()) {
-                            WebSocketSession ms = sessions.get(member);
-                            if (ms != null && ms.isOpen()) ms.sendMessage(new TextMessage(json));
+                            PureWsSession ms = sessions.get(member);
+                            if (ms != null && ms.isOpen()) ms.sendText(json);
                         }
                     }
                 }
             } else if (to != null && !to.isBlank()) {
                 boolean sentP2p = p2pMulticast != null && p2pMulticast.sendP2PDirectMessage(from, to, json);
                 if (!sentP2p) {
-                    WebSocketSession ts = sessions.get(to);
-                    if (ts != null && ts.isOpen()) ts.sendMessage(new TextMessage(json));
+                    PureWsSession ts = sessions.get(to);
+                    if (ts != null && ts.isOpen()) ts.sendText(json);
                 }
-                WebSocketSession fs = sessions.get(from);
-                if (fs != null && fs.isOpen()) fs.sendMessage(new TextMessage(json));
+                PureWsSession fs = sessions.get(from);
+                if (fs != null && fs.isOpen()) fs.sendText(json);
             } else {
-                for (WebSocketSession s : sessions.values()) {
-                    if (s.isOpen()) s.sendMessage(new TextMessage(json));
+                for (PureWsSession s : sessions.values()) {
+                    if (s.isOpen()) s.sendText(json);
                 }
             }
         } catch (IOException e) {

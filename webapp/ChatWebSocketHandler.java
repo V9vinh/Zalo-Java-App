@@ -6,10 +6,8 @@ import com.google.gson.JsonParser;
 import model.ChatMessage;
 import model.Group;
 import model.MessageType;
-import org.springframework.stereotype.Component;
-import org.springframework.web.socket.*;
-import org.springframework.web.socket.handler.TextWebSocketHandler;
 import server.DatabaseManager;
+import webapp.runtime.PureWsSession;
 
 import java.io.IOException;
 import java.nio.file.*;
@@ -28,13 +26,12 @@ import java.util.stream.Collectors;
  *  - Friend request system (gửi, chấp nhận, từ chối, hủy, hủy kết bạn)
  *  - Tìm user qua SĐT, xem profile
  */
-@Component
-public class ChatWebSocketHandler extends TextWebSocketHandler {
+public class ChatWebSocketHandler {
 
     private final Gson gson = new Gson();
 
-    // username → WebSocketSession
-    private final ConcurrentHashMap<String, WebSocketSession> sessions = new ConcurrentHashMap<>();
+    // username → PureWsSession
+    private final ConcurrentHashMap<String, PureWsSession> sessions = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Object> userLocks = new ConcurrentHashMap<>();
 
     private Object lockFor(String username) {
@@ -69,12 +66,10 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
     }
 
     private void deliverRawJsonToUser(String username, String jsonPayload) {
-        WebSocketSession ws = sessions.get(username);
+        PureWsSession ws = sessions.get(username);
         if (ws != null && ws.isOpen()) {
             try {
-                synchronized (this) {
-                    ws.sendMessage(new TextMessage(jsonPayload));
-                }
+                ws.sendText(jsonPayload);
             } catch (IOException e) {
                 System.err.println("[WS] Lỗi chuyển gói tin P2P/Multicast tới " + username + ": " + e.getMessage());
             }
@@ -95,13 +90,11 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
 
     // ── Vòng đời kết nối ──────────────────────────────────────────────
 
-    @Override
-    public void afterConnectionEstablished(WebSocketSession session) {
+    public void afterConnectionEstablished(PureWsSession session) {
         System.out.println("[WS] New connection: " + session.getId());
     }
 
-    @Override
-    public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
+    public void afterConnectionClosed(PureWsSession session, int statusCode) {
         String username = getUsername(session);
         if (username == null) return;
         boolean removed = false;
@@ -119,9 +112,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         }
     }
 
-    @Override
-    protected void handleTextMessage(WebSocketSession session, TextMessage message) throws Exception {
-        String payload = message.getPayload();
+    public void handleTextMessage(PureWsSession session, String payload) throws Exception {
         JsonObject json;
         try {
             json = JsonParser.parseString(payload).getAsJsonObject();
@@ -188,7 +179,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
 
     // ── Auth Handlers ─────────────────────────────────────────────────
 
-    private void handleRegister(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleRegister(PureWsSession session, JsonObject json) throws IOException {
         String username = getString(json, "username");
         String phone = getString(json, "phone");
         String password = getString(json, "password");
@@ -198,7 +189,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         send(session, response);
     }
 
-    private void handleLogin(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleLogin(PureWsSession session, JsonObject json) throws IOException {
         String username = getString(json, "username");
         String password = getString(json, "password");
 
@@ -231,7 +222,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         System.out.println("[WS] Login: " + username);
     }
 
-    private void handleResumeSession(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleResumeSession(PureWsSession session, JsonObject json) throws IOException {
         String token = getString(json, "sessionToken");
         String username = db.validateAndTouchWebSession(token);
         if (username == null || !userStore.exists(username)) {
@@ -239,9 +230,9 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             return;
         }
 
-        WebSocketSession replacedOld = null;
+        PureWsSession replacedOld = null;
         synchronized (lockFor(username)) {
-            WebSocketSession existingWs = sessions.get(username);
+            PureWsSession existingWs = sessions.get(username);
             if (existingWs != null && existingWs != session) {
                 // Tách session cũ trước khi đóng để tránh afterConnectionClosed bắn nhầm sự kiện đăng xuất khi F5 nhanh
                 existingWs.getAttributes().remove("username");
@@ -260,7 +251,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         }
         if (replacedOld != null) {
             try {
-                if (replacedOld.isOpen()) replacedOld.close(CloseStatus.NORMAL.withReason("Session resumed"));
+                if (replacedOld.isOpen()) replacedOld.close(1000, "Session resumed");
             } catch (Exception ignored) { }
         }
 
@@ -268,7 +259,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         System.out.println("[WS] Resume session: " + username);
     }
 
-    private void completeWebLogin(WebSocketSession session, String username, String token, String message, boolean broadcastJoin) throws IOException {
+    private void completeWebLogin(PureWsSession session, String username, String token, String message, boolean broadcastJoin) throws IOException {
         session.getAttributes().put("username", username);
         if (token != null) session.getAttributes().put("sessionToken", token);
 
@@ -289,7 +280,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         broadcastUserList();
     }
 
-    private void handleDisconnect(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleDisconnect(PureWsSession session, JsonObject json) throws IOException {
         String token = (String) session.getAttributes().remove("sessionToken");
         String explicitToken = getString(json, "sessionToken");
         if (token != null) db.revokeWebSession(token);
@@ -312,12 +303,12 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             System.out.println("[WS] Logout: " + username);
         }
         session.getAttributes().remove("username");
-        if (session.isOpen()) session.close(CloseStatus.NORMAL.withReason("User logout"));
+        if (session.isOpen()) session.close(1000, "User logout");
     }
 
     // ── Search Handlers ───────────────────────────────────────────────
 
-    private void handleUserSearch(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleUserSearch(PureWsSession session, JsonObject json) throws IOException {
         if (requireAuth(session) == null) return;
         String query = getString(json, "query");
         ChatMessage response = new ChatMessage();
@@ -329,7 +320,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         send(session, response);
     }
 
-    private void handleSearchByPhone(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleSearchByPhone(PureWsSession session, JsonObject json) throws IOException {
         String me = requireAuth(session);
         if (me == null) return;
         String phone = getString(json, "phone");
@@ -363,7 +354,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
 
     // ── Message Handlers ──────────────────────────────────────────────
 
-    private void handleGlobalMessage(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleGlobalMessage(PureWsSession session, JsonObject json) throws IOException {
         String username = requireAuth(session);
         if (username == null) return;
         String content = getString(json, "content");
@@ -381,7 +372,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         messageBus.publish(msg);
     }
 
-    private void handlePrivateMessage(WebSocketSession session, JsonObject json) throws IOException {
+    private void handlePrivateMessage(PureWsSession session, JsonObject json) throws IOException {
         String from = requireAuth(session);
         if (from == null) return;
         String to = getString(json, "to");
@@ -404,7 +395,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         if (!browserP2pDelivered) {
             boolean sentViaP2pSocket = p2pMulticast.sendP2PDirectMessage(from, to, msgJson);
             if (!sentViaP2pSocket) {
-                WebSocketSession toSession = sessions.get(to);
+                PureWsSession toSession = sessions.get(to);
                 if (toSession != null && toSession.isOpen()) send(toSession, msg);
             }
         }
@@ -412,12 +403,12 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
     }
 
     /** Chuyển tiếp tín hiệu bắt tay WebRTC P2P (SDP Offer/Answer/ICE Candidate) giữa 2 trình duyệt. */
-    private void handleP2PSignal(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleP2PSignal(PureWsSession session, JsonObject json) throws IOException {
         String from = requireAuth(session);
         if (from == null) return;
         String to = getString(json, "to");
         if (to == null || to.isBlank()) return;
-        WebSocketSession targetSession = sessions.get(to);
+        PureWsSession targetSession = sessions.get(to);
         if (targetSession != null && targetSession.isOpen()) {
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("type", "p2p_signal");
@@ -438,7 +429,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         db.setMessageReply(msg.getMessageId(),replyId,replyUser,replyContent);
     }
 
-    private void handleCreateGroup(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleCreateGroup(PureWsSession session, JsonObject json) throws IOException {
         String creator = requireAuth(session);
         if (creator == null) return;
         String groupName = getString(json, "groupName");
@@ -475,7 +466,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         System.out.println("[WS] Group created: " + groupName + " (" + groupId + ", Multicast " + group.getMulticastIp() + ") by " + creator);
     }
 
-    private void handleGroupMessage(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleGroupMessage(PureWsSession session, JsonObject json) throws IOException {
         String from = requireAuth(session);
         if (from == null) return;
         String groupId = getString(json, "groupId");
@@ -501,7 +492,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         p2pMulticast.sendMulticastGroupMessage(from, group, gson.toJson(msg));
     }
 
-    private void handleFileShare(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleFileShare(PureWsSession session, JsonObject json) throws IOException {
         String from = requireAuth(session);
         if (from == null) return;
         String to = getString(json, "to");
@@ -531,7 +522,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             db.saveMessage(msg.getMessageId(), msg.getConversationId(), from, to, "file_share", null, fileId, filename, fileSize, mimeType);
             addHistory(msg.getConversationId(), msg);
             if (!p2pMulticast.sendP2PDirectMessage(from, to, msgJson)) {
-                WebSocketSession toSession = sessions.get(to);
+                PureWsSession toSession = sessions.get(to);
                 if (toSession != null && toSession.isOpen()) send(toSession, msg);
             }
             send(session, msg);
@@ -542,7 +533,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         }
     }
 
-    private void handleHistoryRequest(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleHistoryRequest(PureWsSession session, JsonObject json) throws IOException {
         String username = requireAuth(session);
         if (username == null) return;
         String convId = getString(json, "conversationId");
@@ -574,7 +565,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         sendPayload(session, response);
     }
 
-    private void handleTyping(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleTyping(PureWsSession session, JsonObject json) throws IOException {
         String from = requireAuth(session);
         if (from == null) return;
         String to = getString(json, "to");
@@ -591,20 +582,20 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             if (g != null) {
                 for (String m : g.getMembers()) {
                     if (!m.equals(from)) {
-                        WebSocketSession ms = sessions.get(m);
+                        PureWsSession ms = sessions.get(m);
                         if (ms != null && ms.isOpen()) send(ms, typing);
                     }
                 }
             }
         } else if (to != null) {
-            WebSocketSession ts = sessions.get(to);
+            PureWsSession ts = sessions.get(to);
             if (ts != null && ts.isOpen()) send(ts, typing);
         }
     }
 
     // ── Friend Request Handlers ───────────────────────────────────────
 
-    private void handleFriendRequest(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleFriendRequest(PureWsSession session, JsonObject json) throws IOException {
         String sender = requireAuth(session);
         if (sender == null) return;
         String receiver = getString(json, "to");
@@ -632,7 +623,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         send(session, ack);
 
         // Thông báo cho receiver nếu online
-        WebSocketSession receiverSession = sessions.get(receiver);
+        PureWsSession receiverSession = sessions.get(receiver);
         if (receiverSession != null && receiverSession.isOpen()) {
             ChatMessage notify = new ChatMessage();
             notify.setType(MessageType.FRIEND_REQUEST);
@@ -646,7 +637,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         System.out.println("[WS] Friend request: " + sender + " -> " + receiver);
     }
 
-    private void handleFriendAccept(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleFriendAccept(PureWsSession session, JsonObject json) throws IOException {
         String receiver = requireAuth(session);
         if (receiver == null) return;
         String requestId = getString(json, "requestId");
@@ -669,7 +660,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
 
         // Cho người gửi
         if (sender != null) {
-            WebSocketSession senderSession = sessions.get(sender);
+            PureWsSession senderSession = sessions.get(sender);
             if (senderSession != null && senderSession.isOpen()) {
                 ChatMessage notify2 = new ChatMessage();
                 notify2.setType(MessageType.FRIEND_ACCEPT);
@@ -686,7 +677,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         System.out.println("[WS] Friend accepted: " + sender + " <-> " + receiver);
     }
 
-    private void handleFriendReject(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleFriendReject(PureWsSession session, JsonObject json) throws IOException {
         String receiver = requireAuth(session);
         if (receiver == null) return;
         String requestId = getString(json, "requestId");
@@ -705,7 +696,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
 
         // Thông báo cho sender nếu online
         if (sender != null) {
-            WebSocketSession senderSession = sessions.get(sender);
+            PureWsSession senderSession = sessions.get(sender);
             if (senderSession != null && senderSession.isOpen()) {
                 ChatMessage notify2 = new ChatMessage();
                 notify2.setType(MessageType.FRIEND_REJECT);
@@ -718,7 +709,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         }
     }
 
-    private void handleFriendCancel(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleFriendCancel(PureWsSession session, JsonObject json) throws IOException {
         String sender = requireAuth(session);
         if (sender == null) return;
         String requestId = getString(json, "requestId");
@@ -739,14 +730,14 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         send(session, ack);
 
         if (to != null && !to.isBlank()) {
-            WebSocketSession receiverSession = sessions.get(to);
+            PureWsSession receiverSession = sessions.get(to);
             if (receiverSession != null && receiverSession.isOpen()) {
                 sendPendingRequestsToSession(receiverSession, to);
             }
         }
     }
 
-    private void handleUnfriend(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleUnfriend(PureWsSession session, JsonObject json) throws IOException {
         String me = requireAuth(session);
         if (me == null) return;
         String other = getString(json, "username");
@@ -762,7 +753,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         send(session, ack);
 
         // Thông báo cho người kia
-        WebSocketSession otherSession = sessions.get(other);
+        PureWsSession otherSession = sessions.get(other);
         if (otherSession != null && otherSession.isOpen()) {
             ChatMessage notify = new ChatMessage();
             notify.setType(MessageType.UNFRIEND);
@@ -773,14 +764,14 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         }
     }
 
-    private void handleFriendList(WebSocketSession session) throws IOException {
+    private void handleFriendList(PureWsSession session) throws IOException {
         String username = requireAuth(session);
         if (username == null) return;
         sendFriendListToSession(session, username);
         sendPendingRequestsToSession(session, username);
     }
 
-    private void handleUserProfile(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleUserProfile(PureWsSession session, JsonObject json) throws IOException {
         String me = requireAuth(session);
         if (me == null) return;
         String targetUsername = getString(json, "username");
@@ -819,7 +810,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
 
 
     // ── Reactions, revoke, per-user conversation controls ─────────────
-    private void handleReactMessage(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleReactMessage(PureWsSession session, JsonObject json) throws IOException {
         String me=requireAuth(session); if(me==null)return;
         String id=getString(json,"messageId"), emoji=getString(json,"emoji"), conv=getString(json,"conversationId");
         if(id==null||conv==null){sendError(session,"Thiếu messageId/conversationId.");return;}
@@ -833,7 +824,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         broadcastConversation(conv,payload);
     }
 
-    private void handleRevokeMessage(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleRevokeMessage(PureWsSession session, JsonObject json) throws IOException {
         String me=requireAuth(session);if(me==null)return;
         String id=getString(json,"messageId"),conv=getString(json,"conversationId");
         if(id==null||conv==null){sendError(session,"Thiếu messageId/conversationId.");return;}
@@ -853,7 +844,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         broadcastConversation(conv,payload);
     }
 
-    private void handleDeleteMessageForMe(WebSocketSession session,JsonObject json)throws IOException{
+    private void handleDeleteMessageForMe(PureWsSession session,JsonObject json)throws IOException{
         String me=requireAuth(session);if(me==null)return;
         String id=getString(json,"messageId"),conv=getString(json,"conversationId");
         if(id==null||conv==null||!canAccessConversation(me,conv)||!db.messageBelongsToConversation(id,conv)){sendError(session,"Tin nhắn không hợp lệ.");return;}
@@ -861,7 +852,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         sendPayload(session,Map.of("type","message_hidden","messageId",id,"conversationId",conv));
     }
 
-    private void handlePinMessage(WebSocketSession session, JsonObject json) throws IOException {
+    private void handlePinMessage(PureWsSession session, JsonObject json) throws IOException {
         String me = requireAuth(session); if (me == null) return;
         String id = getString(json, "messageId"), conv = getString(json, "conversationId");
         if (id == null || conv == null || !canAccessConversation(me, conv) || !db.messageBelongsToConversation(id, conv)) {
@@ -881,7 +872,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         broadcastConversation(conv, payload);
     }
 
-    private void handleUnpinMessage(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleUnpinMessage(PureWsSession session, JsonObject json) throws IOException {
         String me = requireAuth(session); if (me == null) return;
         String conv = getString(json, "conversationId");
         if (conv == null || !canAccessConversation(me, conv)) {
@@ -901,7 +892,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         broadcastConversation(conv, payload);
     }
 
-    private void handleToggleStarMessage(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleToggleStarMessage(PureWsSession session, JsonObject json) throws IOException {
         String me = requireAuth(session); if (me == null) return;
         String id = getString(json, "messageId"), conv = getString(json, "conversationId");
         if (id == null || conv == null || !canAccessConversation(me, conv) || !db.messageBelongsToConversation(id, conv)) {
@@ -911,13 +902,13 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         sendPayload(session, Map.of("type", "message_starred", "conversationId", conv, "messageId", id, "starred", starred));
     }
 
-    private void handleDeleteConversation(WebSocketSession session,JsonObject json)throws IOException{
+    private void handleDeleteConversation(PureWsSession session,JsonObject json)throws IOException{
         String me=requireAuth(session);if(me==null)return;String conv=getString(json,"conversationId");
         if(conv==null||!canAccessConversation(me,conv)){sendError(session,"Cuộc trò chuyện không hợp lệ.");return;}
         db.deleteConversationForUser(me,conv);
         sendPayload(session,Map.of("type","conversation_deleted","conversationId",conv));
     }
-    private void handleMarkRead(WebSocketSession session,JsonObject json)throws IOException{
+    private void handleMarkRead(PureWsSession session,JsonObject json)throws IOException{
         String me=requireAuth(session);if(me==null)return;String conv=getString(json,"conversationId");
         if(conv!=null&&canAccessConversation(me,conv)){
             db.markConversationRead(me,conv);
@@ -930,20 +921,20 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             broadcastConversation(conv,receipt);
         }
     }
-    private void handleMuteConversation(WebSocketSession session,JsonObject json)throws IOException{
+    private void handleMuteConversation(PureWsSession session,JsonObject json)throws IOException{
         String me=requireAuth(session);if(me==null)return;String conv=getString(json,"conversationId");
         boolean muted=json.has("muted")&&json.get("muted").getAsBoolean();
         if(conv==null||!canAccessConversation(me,conv)){sendError(session,"Cuộc trò chuyện không hợp lệ.");return;}
         db.setConversationMuted(me,conv,muted);
         sendPayload(session,Map.of("type","mute_conversation","conversationId",conv,"muted",muted));
     }
-    private void handleBlockUser(WebSocketSession session,JsonObject json,boolean block)throws IOException{
+    private void handleBlockUser(PureWsSession session,JsonObject json,boolean block)throws IOException{
         String me=requireAuth(session);if(me==null)return;String other=getString(json,"username");
         if(other==null||other.equals(me)){sendError(session,"Người dùng không hợp lệ.");return;}
         if(block)db.blockUser(me,other);else db.unblockUser(me,other);
         sendPayload(session,Map.of("type",block?"user_blocked":"user_unblocked","username",other));
     }
-    private void handleProfileUpdate(WebSocketSession session,JsonObject json)throws IOException{
+    private void handleProfileUpdate(PureWsSession session,JsonObject json)throws IOException{
         String me=requireAuth(session);if(me==null)return;
         List<String> oldFiles = db.updateProfile(me,getString(json,"avatarPath"),getString(json,"coverPath"),getString(json,"bio"));
         for (String oldFile : oldFiles) {
@@ -951,14 +942,14 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         }
         Map<String,Object> p=db.getProfile(me);p.put("type","profile_updated");sendPayload(session,p);
     }
-    private void handleCreatePost(WebSocketSession session,JsonObject json)throws IOException{
+    private void handleCreatePost(PureWsSession session,JsonObject json)throws IOException{
         String me=requireAuth(session);if(me==null)return;String content=getString(json,"content");
         if(content==null||content.isBlank()){sendError(session,"Bài viết không được để trống.");return;}
         String id=db.createPost(me,content,getString(json,"imageFileId"));
         if(id==null){sendError(session,"Không thể đăng bài viết.");return;}
         sendPayload(session,Map.of("type","post_created","postId",id,"username",me,"content",content,"timestamp",java.time.Instant.now().toString()));
     }
-    private void handleGetPosts(WebSocketSession session,JsonObject json)throws IOException{
+    private void handleGetPosts(PureWsSession session,JsonObject json)throws IOException{
         String me=requireAuth(session);if(me==null)return;String target=getString(json,"username");if(target==null)target=me;
         Map<String,Object> payload=new LinkedHashMap<>();payload.put("type","posts_result");payload.put("username",target);
         payload.put("profile",db.getProfile(target));payload.put("posts",db.getPosts(target));sendPayload(session,payload);
@@ -989,7 +980,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         p2pMulticast.sendMulticastGroupMessage("SYSTEM", g, gson.toJson(payload));
     }
 
-    private void handleGroupAddMember(WebSocketSession session,JsonObject json)throws IOException{
+    private void handleGroupAddMember(PureWsSession session,JsonObject json)throws IOException{
         String me=requireAuth(session);if(me==null)return;
         String gid=getString(json,"groupId");
         if(gid==null){sendError(session,"Thiếu groupId.");return;}
@@ -1024,7 +1015,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         sendGroupSystemNotification(g, me + " đã thêm " + String.join(", ", added) + " vào nhóm");
     }
 
-    private void handleGroupRemoveMember(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleGroupRemoveMember(PureWsSession session, JsonObject json) throws IOException {
         String me = requireAuth(session); if (me == null) return;
         String gid = getString(json, "groupId"), target = getString(json, "username");
         if (gid == null || target == null) { sendError(session, "Thiếu groupId hoặc username."); return; }
@@ -1034,7 +1025,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         g.removeMember(target);
         db.removeGroupMember(gid, target);
         p2pMulticast.leaveMulticastGroup(target, g);
-        WebSocketSession targetSession = sessions.get(target);
+        PureWsSession targetSession = sessions.get(target);
         if (targetSession != null && targetSession.isOpen()) {
             sendPayload(targetSession, Map.of("type", "group_left", "groupId", gid, "kickedBy", me));
         }
@@ -1042,7 +1033,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         sendGroupSystemNotification(g, me + " đã xóa " + target + " khỏi nhóm");
     }
 
-    private void handleGroupUpdateInfo(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleGroupUpdateInfo(PureWsSession session, JsonObject json) throws IOException {
         String me = requireAuth(session); if (me == null) return;
         String gid = getString(json, "groupId");
         if (gid == null) { sendError(session, "Thiếu groupId."); return; }
@@ -1073,7 +1064,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         }
     }
 
-    private void handleGroupTransferOwner(WebSocketSession session,JsonObject json)throws IOException{
+    private void handleGroupTransferOwner(PureWsSession session,JsonObject json)throws IOException{
         String me=requireAuth(session);if(me==null)return;String gid=getString(json,"groupId"),next=getString(json,"username");
         boolean leaveAfter = json.has("leaveAfter") && !json.get("leaveAfter").isJsonNull() && json.get("leaveAfter").getAsBoolean();
         if(gid==null){sendError(session,"Thiếu groupId.");return;}
@@ -1093,7 +1084,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             sendGroupSystemNotification(g, me + " đã rời nhóm");
         }
     }
-    private void handleGroupLeave(WebSocketSession session,JsonObject json)throws IOException{
+    private void handleGroupLeave(PureWsSession session,JsonObject json)throws IOException{
         String me=requireAuth(session);if(me==null)return;String gid=getString(json,"groupId");
         if(gid==null){sendError(session,"Thiếu groupId.");return;} Group g=groups.get(gid);
         if(g==null||!g.hasMember(me)){sendError(session,"Bạn không thuộc nhóm này.");return;}
@@ -1104,7 +1095,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         sendPayload(session,Map.of("type","group_left","groupId",gid));
         sendGroupSystemNotification(g, me + " đã rời nhóm");
     }
-    private void handleGroupDelete(WebSocketSession session,JsonObject json)throws IOException{
+    private void handleGroupDelete(PureWsSession session,JsonObject json)throws IOException{
         String me=requireAuth(session);if(me==null)return;String gid=getString(json,"groupId");
         if(gid==null){sendError(session,"Thiếu groupId.");return;} Group g=groups.get(gid);
         if(g==null||!g.getCreatedBy().equals(me)){sendError(session,"Chỉ nhóm trưởng mới được giải tán nhóm.");return;}
@@ -1112,11 +1103,11 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         groups.remove(gid);Map<String,Object> p=Map.of("type","group_deleted","groupId",gid);
         for(String member:g.getMembers()){
             p2pMulticast.leaveMulticastGroup(member, g);
-            WebSocketSession s=sessions.get(member);if(s!=null&&s.isOpen())sendPayload(s,p);
+            PureWsSession s=sessions.get(member);if(s!=null&&s.isOpen())sendPayload(s,p);
         }
     }
 
-    private void handleGroupUpdateSettings(WebSocketSession session, JsonObject json) throws IOException {
+    private void handleGroupUpdateSettings(PureWsSession session, JsonObject json) throws IOException {
         String me = requireAuth(session); if (me == null) return;
         String gid = getString(json, "groupId");
         if (gid == null) { sendError(session, "Thiếu groupId."); return; }
@@ -1150,23 +1141,23 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         else if(conv.startsWith("dm:")){
             for(String u:conv.substring(3).split(":")){
                 if(!p2pMulticast.sendP2PDirectMessage("SYSTEM", u, jsonStr)){
-                    WebSocketSession s=sessions.get(u);if(s!=null&&s.isOpen())sendPayload(s,payload);
+                    PureWsSession s=sessions.get(u);if(s!=null&&s.isOpen())sendPayload(s,payload);
                 }
             }
         }
-        else for(WebSocketSession s:sessions.values())if(s.isOpen())sendPayload(s,payload);
+        else for(PureWsSession s:sessions.values())if(s.isOpen())sendPayload(s,payload);
     }
     private void broadcastGroupUpdate(Group g)throws IOException{
         Map<String,Object> p=new LinkedHashMap<>(g.toMap());p.put("type","group_updated");
         p2pMulticast.sendMulticastGroupMessage("SYSTEM", g, gson.toJson(p));
     }
-    private synchronized void sendPayload(WebSocketSession session,Object payload)throws IOException{
-        if(session!=null&&session.isOpen())session.sendMessage(new TextMessage(gson.toJson(payload)));
+    private void sendPayload(PureWsSession session,Object payload)throws IOException{
+        if(session!=null&&session.isOpen())session.sendText(gson.toJson(payload));
     }
 
     // ── Utilities ─────────────────────────────────────────────────────
 
-    private void sendFriendListToSession(WebSocketSession session, String username) throws IOException {
+    private void sendFriendListToSession(PureWsSession session, String username) throws IOException {
         List<Map<String, String>> friends = db.getFriends(username);
         // Add online status and lastSeen
         for (Map<String, String> f : friends) {
@@ -1183,17 +1174,17 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         send(session, msg);
     }
 
-    private void sendBlockedUsers(WebSocketSession session,String username)throws IOException{
+    private void sendBlockedUsers(PureWsSession session,String username)throws IOException{
         sendPayload(session,Map.of("type","blocked_users","users",db.getBlockedUsers(username)));
     }
 
-    private void sendConversationList(WebSocketSession session,String username)throws IOException{
+    private void sendConversationList(PureWsSession session,String username)throws IOException{
         List<Map<String,Object>> items=db.getConversationSummaries(username);
         Map<String,Object> payload=new LinkedHashMap<>();payload.put("type","conversation_list");payload.put("conversations",items);
         sendPayload(session,payload);
     }
 
-    private void sendPendingRequestsToSession(WebSocketSession session, String username) throws IOException {
+    private void sendPendingRequestsToSession(PureWsSession session, String username) throws IOException {
         List<Map<String, String>> pending = db.getPendingRequestsReceived(username);
         ChatMessage msg = new ChatMessage();
         msg.setType(MessageType.FRIEND_REQUESTS_LIST);
@@ -1202,13 +1193,13 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         send(session, msg);
     }
 
-    private String requireAuth(WebSocketSession session) throws IOException {
+    private String requireAuth(PureWsSession session) throws IOException {
         String u = getUsername(session);
         if (u == null) sendError(session, "Chưa đăng nhập.");
         return u;
     }
 
-    private String getUsername(WebSocketSession session) {
+    private String getUsername(PureWsSession session) {
         Object u = session.getAttributes().get("username");
         return u instanceof String s ? s : null;
     }
@@ -1217,17 +1208,17 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         return json.has(key) && !json.get(key).isJsonNull() ? json.get(key).getAsString() : null;
     }
 
-    private synchronized void send(WebSocketSession session, ChatMessage msg) throws IOException {
+    private void send(PureWsSession session, ChatMessage msg) throws IOException {
         if (session != null && session.isOpen()) {
-            session.sendMessage(new TextMessage(gson.toJson(msg)));
+            session.sendText(gson.toJson(msg));
         }
     }
 
     private void broadcast(ChatMessage msg) {
         String json = gson.toJson(msg);
-        for (WebSocketSession s : sessions.values()) {
+        for (PureWsSession s : sessions.values()) {
             if (s.isOpen()) {
-                try { s.sendMessage(new TextMessage(json)); }
+                try { s.sendText(json); }
                 catch (IOException e) { /* log */ }
             }
         }
@@ -1239,9 +1230,9 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
 
     private void broadcastToWebClients(ChatMessage msg) {
         String json = gson.toJson(msg);
-        for (WebSocketSession s : sessions.values()) {
+        for (PureWsSession s : sessions.values()) {
             if (s.isOpen()) {
-                try { s.sendMessage(new TextMessage(json)); }
+                try { s.sendText(json); }
                 catch (IOException e) { System.err.println("WebSocket send failed: " + e.getMessage()); }
             }
         }
@@ -1256,7 +1247,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         broadcast(msg);
     }
 
-    private void sendUserList(WebSocketSession session) throws IOException {
+    private void sendUserList(PureWsSession session) throws IOException {
         ChatMessage msg = new ChatMessage();
         msg.setType(MessageType.USER_LIST);
         msg.setUsers(new ArrayList<>(presence.onlineUsers()));
@@ -1265,7 +1256,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         send(session, msg);
     }
 
-    private void sendGroupListFromDb(WebSocketSession session, String username) throws IOException {
+    private void sendGroupListFromDb(PureWsSession session, String username) throws IOException {
         // Load groups from DB and register in memory
         List<Map<String, Object>> dbGroups = db.getGroupsForUser(username);
         for (Map<String, Object> g : dbGroups) {
@@ -1302,7 +1293,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         send(session, msg);
     }
 
-    private void sendError(WebSocketSession session, String content) throws IOException {
+    private void sendError(PureWsSession session, String content) throws IOException {
         send(session, ChatMessage.error(content));
     }
 
@@ -1315,7 +1306,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
     }
 
     /** Cho phép FileController lấy danh sách session và P2P/Multicast Manager để gửi thông báo file. */
-    public ConcurrentHashMap<String, WebSocketSession> getSessions() { return sessions; }
+    public ConcurrentHashMap<String, PureWsSession> getSessions() { return sessions; }
     public ConcurrentHashMap<String, Group> getGroups() { return groups; }
     public webapp.runtime.P2PAndMulticastManager getP2pMulticast() { return p2pMulticast; }
     public void recordHistory(String convId, ChatMessage msg) { addHistory(convId, msg); }

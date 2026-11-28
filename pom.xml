@@ -4,13 +4,6 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
-  <parent>
-    <groupId>org.springframework.boot</groupId>
-    <artifactId>spring-boot-starter-parent</artifactId>
-    <version>3.3.5</version>
-    <relativePath/>
-  </parent>
-
   <groupId>vn.securechat</groupId>
   <artifactId>SecureTcpChat</artifactId>
   <version>2.0.0</version>
@@ -23,49 +16,41 @@
   </properties>
 
   <dependencies>
-    <!-- Spring Boot Web (Tomcat embedded) -->
-    <dependency>
-      <groupId>org.springframework.boot</groupId>
-      <artifactId>spring-boot-starter-web</artifactId>
-    </dependency>
-
-    <!-- Spring Boot WebSocket -->
-    <dependency>
-      <groupId>org.springframework.boot</groupId>
-      <artifactId>spring-boot-starter-websocket</artifactId>
-    </dependency>
-
     <!-- Gson -->
     <dependency>
       <groupId>com.google.code.gson</groupId>
       <artifactId>gson</artifactId>
       <version>2.13.2</version>
     </dependency>
-  
+
     <!-- SQLite JDBC -->
     <dependency>
       <groupId>org.xerial</groupId>
       <artifactId>sqlite-jdbc</artifactId>
       <version>3.45.2.0</version>
     </dependency>
+
     <!-- JavaFX Controls -->
     <dependency>
       <groupId>org.openjfx</groupId>
       <artifactId>javafx-controls</artifactId>
       <version>21.0.2</version>
     </dependency>
+
     <!-- JavaFX Media -->
     <dependency>
       <groupId>org.openjfx</groupId>
       <artifactId>javafx-media</artifactId>
       <version>21.0.2</version>
     </dependency>
-    <!-- Thumbnailator (optional for image thumbnails) -->
+
+    <!-- Thumbnailator -->
     <dependency>
       <groupId>net.coobird</groupId>
       <artifactId>thumbnailator</artifactId>
       <version>0.4.14</version>
     </dependency>
+
     <!-- Commons IO -->
     <dependency>
       <groupId>commons-io</groupId>
@@ -77,32 +62,22 @@
   <build>
     <sourceDirectory>${project.basedir}</sourceDirectory>
     <resources>
-      <!-- application.properties từ root -->
       <resource>
         <directory>${project.basedir}</directory>
         <includes>
           <include>application.properties</include>
         </includes>
       </resource>
-      <!-- Web static assets -->
       <resource>
         <directory>${project.basedir}/static</directory>
         <targetPath>static</targetPath>
       </resource>
-      <!-- Desktop JavaFX resources -->
       <resource>
         <directory>${project.basedir}/desktop/resources</directory>
         <targetPath>desktop</targetPath>
       </resource>
     </resources>
     <plugins>
-      <plugin>
-        <groupId>org.springframework.boot</groupId>
-        <artifactId>spring-boot-maven-plugin</artifactId>
-        <configuration>
-          <mainClass>webapp.WebProgram</mainClass>
-        </configuration>
-      </plugin>
       <plugin>
         <groupId>org.openjfx</groupId>
         <artifactId>javafx-maven-plugin</artifactId>
@@ -127,6 +102,10 @@
             <include>webapp/**/*.java</include>
             <include>desktop/**/*.java</include>
           </includes>
+          <excludes>
+            <exclude>webapp/ChatRuntimeConfiguration.java</exclude>
+            <exclude>webapp/WebSocketConfig.java</exclude>
+          </excludes>
         </configuration>
       </plugin>
     </plugins>

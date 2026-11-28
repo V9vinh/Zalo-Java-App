@@ -499,14 +499,18 @@
 .msg-bubble-mine {
     -fx-background-color: #e5efff;
     -fx-background-radius: 8px;
+    -fx-border-color: rgba(0, 104, 255, 0.14);
+    -fx-border-width: 1px;
+    -fx-border-radius: 8px;
     -fx-padding: 9px 13px 10px 13px;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.06), 3, 0, 0, 1);
 }
 .msg-bubble-theirs {
     -fx-background-color: #ffffff;
     -fx-background-radius: 8px;
+    -fx-border-color: rgba(15, 23, 42, 0.08);
+    -fx-border-width: 1px;
+    -fx-border-radius: 8px;
     -fx-padding: 9px 13px 10px 13px;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.07), 3, 0, 0, 1);
 }
 .msg-bubble-emoji {
     -fx-padding: 8px 10px 8px 10px;

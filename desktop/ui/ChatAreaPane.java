@@ -19,6 +19,7 @@ import javafx.scene.input.Clipboard;
 import javafx.scene.input.Dragboard;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.ScrollEvent;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
@@ -258,6 +259,16 @@ public class ChatAreaPane extends StackPane {
         messagesScroll.setContent(messagesBox);
         messagesScroll.setFitToWidth(true);
         messagesScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        messagesScroll.addEventFilter(ScrollEvent.SCROLL, ev -> {
+            if (ev.getDeltaY() != 0 && messagesBox.getHeight() > messagesScroll.getViewportBounds().getHeight()) {
+                double contentH = messagesBox.getHeight() - messagesScroll.getViewportBounds().getHeight();
+                if (contentH > 0) {
+                    double step = (-ev.getDeltaY() * 2.6) / contentH;
+                    messagesScroll.setVvalue(Math.max(0.0, Math.min(1.0, messagesScroll.getVvalue() + step)));
+                    ev.consume();
+                }
+            }
+        });
 
         scrollToBottomBtn.getStyleClass().add("scroll-bottom-fab");
         scrollToBottomBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_DOUBLE_CHEVRON_DOWN, 17, Color.web("#334155"), 2.1));
@@ -836,6 +847,128 @@ public class ChatAreaPane extends StackPane {
         }
     }
 
+    /** Chèn nhanh 1 tin nhắn mới vào cuối danh sách (O(1)) thay vì dựng lại toàn bộ bong bóng chat. */
+    public void appendSingleMessage(MessageItem msg) {
+        if (msg == null || state.msgSearchActive || state.multiSelectMode) {
+            renderMessages(true);
+            return;
+        }
+        Conversation conv = state.conversations.get(state.currentConvId);
+        if (conv == null || conv.messages.isEmpty() || !Objects.equals(lastRenderedConvId, state.currentConvId)
+                || conv.messages.size() == 1 || messagesBox.getChildren().isEmpty()) {
+            renderMessages(true);
+            return;
+        }
+
+        // Xóa pill trạng thái cũ trên tin nhắn trước đó
+        Node prevNode = messagesBox.getChildren().get(messagesBox.getChildren().size() - 1);
+        Node oldPill = prevNode.lookup("#delivery-status-pill");
+        if (oldPill != null && oldPill.getParent() instanceof Pane p) {
+            p.getChildren().remove(oldPill);
+        }
+
+        int size = conv.messages.size();
+        MessageItem prevMsg = conv.messages.get(size - 2);
+        String prevDay = Models.getDayLabel(prevMsg.timestamp);
+        String curDay = Models.getDayLabel(msg.timestamp);
+
+        boolean prevIsSys = "system".equalsIgnoreCase(prevMsg.type)
+                || "system".equalsIgnoreCase(prevMsg.messageType)
+                || "SYSTEM".equals(prevMsg.from);
+        boolean curIsSys = "system".equalsIgnoreCase(msg.type)
+                || "system".equalsIgnoreCase(msg.messageType)
+                || "SYSTEM".equals(msg.from);
+
+        Instant curInst = Models.parseInstantSafe(msg.timestamp);
+        Instant prevInst = Models.parseInstantSafe(prevMsg.timestamp);
+        long gapMs = (curInst != null && prevInst != null)
+                ? ChronoUnit.MILLIS.between(prevInst, curInst)
+                : Long.MAX_VALUE;
+
+        boolean showedDayBreak = false;
+        if (!curDay.isEmpty() && !curDay.equals(prevDay)) {
+            String labelTxt = ("Hôm nay".equals(curDay) || "Hôm qua".equals(curDay))
+                    ? Models.formatTimeOnly(msg.timestamp) + " " + curDay
+                    : curDay;
+            messagesBox.getChildren().add(centeredPill(labelTxt));
+            showedDayBreak = true;
+        }
+
+        boolean startsNewGroup = prevIsSys || showedDayBreak || !Objects.equals(prevMsg.from, msg.from) || gapMs >= 300_000L;
+        if (!curIsSys && !showedDayBreak && gapMs >= 1_800_000L) {
+            String gapPill = ("Hôm nay".equals(curDay) || "Hôm qua".equals(curDay))
+                    ? Models.formatTimeOnly(msg.timestamp) + " " + curDay
+                    : Models.formatTimeOnly(msg.timestamp) + " " + Models.formatDateShort(msg.timestamp);
+            messagesBox.getChildren().add(centeredPill(gapPill));
+        }
+
+        // Nếu tin trước thuộc cùng cụm sender (< 5 phút), cập nhật riêng node trước để bỏ giờ dư bên trong
+        if (!curIsSys && !startsNewGroup && prevMsg.messageId != null) {
+            Node existingPrev = messageNodeIndex.get(prevMsg.messageId);
+            int idx = existingPrev != null ? messagesBox.getChildren().indexOf(existingPrev) : -1;
+            if (idx >= 0) {
+                boolean prevGrouped = false;
+                if (size >= 3) {
+                    MessageItem beforePrev = conv.messages.get(size - 3);
+                    Instant bInst = Models.parseInstantSafe(beforePrev.timestamp);
+                    long g2 = (prevInst != null && bInst != null) ? ChronoUnit.MILLIS.between(bInst, prevInst) : Long.MAX_VALUE;
+                    prevGrouped = Objects.equals(beforePrev.from, prevMsg.from)
+                            && g2 < 300_000L
+                            && Models.getDayLabel(beforePrev.timestamp).equals(prevDay);
+                }
+                Node updatedPrev = bubbleFactory.createMessageNode(
+                        prevMsg, prevGrouped, false, false, messageNodeIndex, Set.of(), null, null);
+                messagesBox.getChildren().set(idx, updatedPrev);
+            }
+        }
+
+        boolean isVeryLastMine = !curIsSys
+                && Objects.equals(msg.from, state.username)
+                && !"revoked".equalsIgnoreCase(msg.type);
+        Node newNode = curIsSys
+                ? bubbleFactory.createMessageNode(msg, false, true, false, messageNodeIndex, Set.of(), null, null)
+                : bubbleFactory.createMessageNode(msg, !startsNewGroup, true, isVeryLastMine, messageNodeIndex, Set.of(), null, null);
+        messagesBox.getChildren().add(newNode);
+
+        while (messagesBox.getChildren().size() > 140) {
+            messagesBox.getChildren().remove(0);
+        }
+        scrollToBottom();
+    }
+
+    /** Cập nhật trực tiếp trạng thái Đã gửi / Đã nhận / Đã xem trên tin cuối cùng (O(1)). */
+    public void updateLastDeliveryPill() {
+        Conversation conv = state.conversations.get(state.currentConvId);
+        if (conv == null || conv.messages.isEmpty() || messagesBox.getChildren().isEmpty()) return;
+        MessageItem lastMsg = conv.messages.get(conv.messages.size() - 1);
+        if (!Objects.equals(lastMsg.from, state.username)) return;
+
+        Node lastRow = messagesBox.getChildren().get(messagesBox.getChildren().size() - 1);
+        Node pillNode = lastRow.lookup("#delivery-status-pill");
+        if (!(pillNode instanceof Label delivLbl)) return;
+
+        boolean inDm = "dm".equals(conv.type);
+        GroupInfo groupObj = !inDm ? state.groups.get(conv.id.replace("group:", "")) : null;
+        boolean peerOnline = inDm
+                ? (conv.name != null && state.isOnline(conv.name))
+                : (groupObj != null && groupObj.members.stream().anyMatch(u -> !Objects.equals(u, state.username) && state.isOnline(u)));
+
+        boolean isSeen = false;
+        if (conv.peerLastReadAt != null && !conv.peerLastReadAt.isBlank()
+                && lastMsg.timestamp != null && !lastMsg.timestamp.isBlank()) {
+            Instant readInst = Models.parseInstantSafe(conv.peerLastReadAt);
+            Instant msgInst = Models.parseInstantSafe(lastMsg.timestamp);
+            if (readInst != null && msgInst != null) {
+                isSeen = !readInst.isBefore(msgInst);
+            } else {
+                isSeen = conv.peerLastReadAt.compareTo(lastMsg.timestamp) >= 0;
+            }
+        }
+        delivLbl.setText(isSeen ? "✓✓ Đã xem" : (peerOnline ? "✓✓ Đã nhận" : "✓ Đã gửi"));
+        delivLbl.getStyleClass().removeAll("msg-seen-pill", "msg-delivered-pill");
+        delivLbl.getStyleClass().add(isSeen ? "msg-seen-pill" : "msg-delivered-pill");
+    }
+
     private HBox centeredPill(String text) {
         HBox wrap = new HBox();
         wrap.setAlignment(Pos.CENTER);
@@ -848,7 +981,6 @@ public class ChatAreaPane extends StackPane {
 
     public void scrollToBottom() {
         javafx.application.Platform.runLater(() -> {
-            messagesBox.layout();
             messagesScroll.layout();
             messagesScroll.setVvalue(1.0);
         });

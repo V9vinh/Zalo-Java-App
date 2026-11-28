@@ -411,6 +411,7 @@ public class MessageBubbleFactory {
                 }
             }
             Label delivLbl = new Label(isSeen ? "✓✓ Đã xem" : (peerOnline ? "✓✓ Đã nhận" : "✓ Đã gửi"));
+            delivLbl.setId("delivery-status-pill");
             delivLbl.getStyleClass().add(isSeen ? "msg-seen-pill" : "msg-delivered-pill");
             VBox.setMargin(delivLbl, new Insets(4, 0, 0, 0));
             body.getChildren().add(delivLbl);
@@ -438,6 +439,10 @@ public class MessageBubbleFactory {
             if (avatarNode != null)
                 row.getChildren().add(avatarNode);
             row.getChildren().add(body);
+        }
+        if (!Models.isVideoMsg(msg)) {
+            row.setCache(true);
+            row.setCacheHint(javafx.scene.CacheHint.SPEED);
         }
         return row;
     }

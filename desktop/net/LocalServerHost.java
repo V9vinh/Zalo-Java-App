@@ -1,7 +1,5 @@
 package desktop.net;
 
-import org.springframework.boot.SpringApplication;
-import org.springframework.context.ConfigurableApplicationContext;
 import webapp.WebProgram;
 
 import java.net.InetSocketAddress;
@@ -9,10 +7,11 @@ import java.net.Socket;
 
 /**
  * Kiểm tra xem server cục bộ đã chạy ở cổng 8080 chưa;
- * nếu chưa chạy và host là localhost thì tự khởi chạy backend Spring Boot (cùng toàn bộ TLS/P2P/UDP Multicast/FTP 2121/SQLite).
+ * nếu chưa chạy và host là localhost thì tự khởi chạy backend Java thuần (SQLite + TLS/P2P/UDP Multicast/FTP 2121)
+ * trong ~100ms mà không cần Spring Boot.
  */
 public class LocalServerHost {
-    private volatile ConfigurableApplicationContext context;
+    private volatile WebProgram.ServerRuntime runtime;
     private volatile boolean startedByUs = false;
 
     public static boolean isPortOpen(String host, int port, int timeoutMs) {
@@ -31,20 +30,20 @@ public class LocalServerHost {
     }
 
     public synchronized boolean ensureLocalServerRunningIfNeeded(String host, int port) {
-        if (isPortOpen(host, port, 500)) {
+        if (isPortOpen(host, port, 300)) {
             return true;
         }
         if (!isLocalHost(host)) {
             return false;
         }
-        if (context != null && context.isActive()) {
+        if (runtime != null && runtime.isActive()) {
             return true;
         }
         try {
-            System.out.println("[Desktop] Đang khởi động ZChat Backend Server cục bộ trên cổng " + port + "...");
-            this.context = SpringApplication.run(WebProgram.class, "--server.port=" + port);
+            System.out.println("[Desktop] Đang khởi động ZChat Pure Java + SQLite Server trên cổng " + port + "...");
+            this.runtime = WebProgram.startEmbedded(port);
             this.startedByUs = true;
-            return isPortOpen("127.0.0.1", port, 1500);
+            return isPortOpen("127.0.0.1", port, 1200);
         } catch (Exception e) {
             System.err.println("[Desktop] Không thể khởi chạy Server cục bộ: " + e.getMessage());
             return false;
@@ -56,9 +55,9 @@ public class LocalServerHost {
     }
 
     public synchronized void shutdown() {
-        if (context != null) {
-            try { context.close(); } catch (Exception ignored) { }
-            context = null;
+        if (runtime != null) {
+            try { runtime.shutdown(); } catch (Exception ignored) { }
+            runtime = null;
         }
     }
 }

@@ -23,7 +23,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Quản lý hiển thị Emoji màu thật (Twemoji 72x72 PNG cache cục bộ tại ~/.zchat-desktop/emoji-cache)
+ * Quản lý hiển thị Emoji màu thật (Twemoji 72x72 PNG cache cục bộ tại
+ * ~/.zchat-desktop/emoji-cache)
  * cho cả bảng chọn Emoji Zalo PC, Sticker/Reaction và nội dung tin nhắn JavaFX.
  */
 public final class ColorEmojiManager {
@@ -36,24 +37,39 @@ public final class ColorEmojiManager {
 
     private static final ConcurrentHashMap<String, Image> MEM_CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, CompletableFuture<Image>> IN_FLIGHT = new ConcurrentHashMap<>();
+    private static final java.util.concurrent.ExecutorService EMOJI_IO_POOL = java.util.concurrent.Executors.newFixedThreadPool(3, r -> {
+        Thread t = new Thread(r, "emoji-loader");
+        t.setDaemon(true);
+        return t;
+    });
 
     static {
-        try { Files.createDirectories(CACHE_DIR); } catch (IOException ignored) { }
+        try {
+            Files.createDirectories(CACHE_DIR);
+        } catch (IOException ignored) {
+        }
     }
 
-    private ColorEmojiManager() {}
+    private ColorEmojiManager() {
+    }
 
     public static String toTwemojiHex(String emoji, boolean stripAllFe0f) {
-        if (emoji == null || emoji.isEmpty()) return "";
+        if (emoji == null || emoji.isEmpty())
+            return "";
         int[] cps = emoji.codePoints().toArray();
         boolean hasZwj = false;
         for (int cp : cps) {
-            if (cp == 0x200D) { hasZwj = true; break; }
+            if (cp == 0x200D) {
+                hasZwj = true;
+                break;
+            }
         }
         StringBuilder sb = new StringBuilder();
         for (int cp : cps) {
-            if (cp == 0xFE0F && (stripAllFe0f || !hasZwj)) continue;
-            if (sb.length() > 0) sb.append('-');
+            if (cp == 0xFE0F && (stripAllFe0f || !hasZwj))
+                continue;
+            if (sb.length() > 0)
+                sb.append('-');
             sb.append(Integer.toHexString(cp));
         }
         return sb.toString();
@@ -61,39 +77,49 @@ public final class ColorEmojiManager {
 
     public static CompletableFuture<Image> loadEmojiImage(String emoji) {
         String key = toTwemojiHex(emoji, false);
-        if (key.isEmpty()) return CompletableFuture.completedFuture(null);
+        if (key.isEmpty())
+            return CompletableFuture.completedFuture(null);
 
         Image cached = MEM_CACHE.get(key);
-        if (cached != null) return CompletableFuture.completedFuture(cached);
+        if (cached != null)
+            return CompletableFuture.completedFuture(cached);
 
         Path diskFile = CACHE_DIR.resolve(key + ".png");
-        try {
-            if (Files.isRegularFile(diskFile) && Files.size(diskFile) > 0) {
-                Image img = new Image(diskFile.toUri().toString(), false);
-                if (!img.isError() && img.getWidth() > 0) {
-                    MEM_CACHE.put(key, img);
-                    return CompletableFuture.completedFuture(img);
-                }
-            }
-        } catch (IOException ignored) { }
-
         return IN_FLIGHT.computeIfAbsent(key, k -> CompletableFuture.supplyAsync(() -> {
             try {
+                try {
+                    if (Files.isRegularFile(diskFile) && Files.size(diskFile) > 0) {
+                        byte[] diskBytes = Files.readAllBytes(diskFile);
+                        Image img = new Image(new ByteArrayInputStream(diskBytes));
+                        if (!img.isError() && img.getWidth() > 0) {
+                            MEM_CACHE.put(k, img);
+                            return img;
+                        }
+                    }
+                } catch (IOException ignored) {
+                }
+
                 byte[] png = downloadTwemojiPng(k);
                 if (png == null) {
                     String alt = toTwemojiHex(emoji, true);
-                    if (!alt.equals(k) && !alt.isEmpty()) png = downloadTwemojiPng(alt);
+                    if (!alt.equals(k) && !alt.isEmpty())
+                        png = downloadTwemojiPng(alt);
                 }
-                if (png == null || png.length == 0) return null;
+                if (png == null || png.length == 0)
+                    return null;
                 Image img = new Image(new ByteArrayInputStream(png));
-                if (img.isError() || img.getWidth() <= 0) return null;
+                if (img.isError() || img.getWidth() <= 0)
+                    return null;
                 MEM_CACHE.put(k, img);
-                try { Files.write(diskFile, png); } catch (IOException ignored) { }
+                try {
+                    Files.write(diskFile, png);
+                } catch (IOException ignored) {
+                }
                 return img;
             } finally {
                 IN_FLIGHT.remove(k);
             }
-        }));
+        }, EMOJI_IO_POOL));
     }
 
     private static byte[] downloadTwemojiPng(String hexCode) {
@@ -107,7 +133,8 @@ public final class ColorEmojiManager {
             if (resp.statusCode() == 200 && resp.body() != null && resp.body().length > 0) {
                 return resp.body();
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) {
+        }
         return null;
     }
 
@@ -157,9 +184,11 @@ public final class ColorEmojiManager {
     }
 
     public static List<String> extractEmojiClusters(String text) {
-        if (text == null) return List.of();
+        if (text == null)
+            return List.of();
         String t = text.trim();
-        if (t.isEmpty()) return List.of();
+        if (t.isEmpty())
+            return List.of();
         List<String> out = new ArrayList<>();
         int i = 0;
         while (i < t.length()) {
@@ -168,7 +197,8 @@ public final class ColorEmojiManager {
                 i += Character.charCount(cp);
                 continue;
             }
-            if (!isEmojiStartCodePoint(cp)) return List.of();
+            if (!isEmojiStartCodePoint(cp))
+                return List.of();
             int len = advanceEmojiCluster(t, i);
             out.add(t.substring(i, i + len));
             i += len;
@@ -182,7 +212,8 @@ public final class ColorEmojiManager {
     }
 
     public static void appendTextWithColorEmojis(TextFlow flow, String text, String textCssStyle, double emojiSize) {
-        if (text == null || text.isEmpty()) return;
+        if (text == null || text.isEmpty())
+            return;
         StringBuilder plain = new StringBuilder();
         int i = 0;
         while (i < text.length()) {

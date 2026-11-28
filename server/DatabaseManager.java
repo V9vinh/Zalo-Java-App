@@ -32,9 +32,14 @@ public class DatabaseManager {
             throw new SQLException("Cannot create data directory", e);
         }
         conn = DriverManager.getConnection("jdbc:sqlite:" + DB_PATH.toString());
-        // Enable WAL for better concurrency
+        // Enable WAL + fast memory-mapped I/O & cache for responsive SQLite queries
         try (Statement st = conn.createStatement()) {
             st.execute("PRAGMA journal_mode=WAL");
+            st.execute("PRAGMA synchronous=NORMAL");
+            st.execute("PRAGMA temp_store=MEMORY");
+            st.execute("PRAGMA cache_size=-16000");
+            st.execute("PRAGMA mmap_size=67108864");
+            st.execute("PRAGMA busy_timeout=5000");
             st.execute("PRAGMA foreign_keys=ON");
         }
         initSchema();
@@ -134,6 +139,7 @@ public class DatabaseManager {
                     created_at TEXT NOT NULL, PRIMARY KEY(message_id, username)
                 )
             """);
+            st.execute("CREATE INDEX IF NOT EXISTS idx_reactions_msg ON message_reactions(message_id)");
             st.execute("""
                 CREATE TABLE IF NOT EXISTS message_user_hidden (
                     message_id TEXT NOT NULL, username TEXT NOT NULL,
@@ -147,6 +153,7 @@ public class DatabaseManager {
                     PRIMARY KEY(username, conv_id)
                 )
             """);
+            st.execute("CREATE INDEX IF NOT EXISTS idx_conv_state_conv ON conversation_user_state(conv_id)");
             st.execute("""
                 CREATE TABLE IF NOT EXISTS user_blocks (
                     blocker TEXT NOT NULL, blocked TEXT NOT NULL, created_at TEXT NOT NULL,

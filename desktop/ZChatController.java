@@ -691,7 +691,8 @@ public class ZChatController {
         convList.renderConversationList();
         updateUnreadTotalBadges();
         if (isActiveChat) {
-            chatArea.renderMessages(true);
+            if (dup) chatArea.renderMessages(false);
+            else chatArea.appendSingleMessage(m);
             if (rightPanel.isVisible()) rightPanel.render();
         }
     }
@@ -754,7 +755,7 @@ public class ZChatController {
             conv.peerLastReadAt = readAt;
         }
         if (Objects.equals(convId, state.currentConvId)) {
-            chatArea.renderMessages(false);
+            chatArea.updateLastDeliveryPill();
         }
     }
 
