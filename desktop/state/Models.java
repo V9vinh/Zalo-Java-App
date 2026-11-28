@@ -340,6 +340,13 @@ public final class Models {
                 || "webm".equals(ext);
     }
 
+    public static boolean isVoiceRecordingMsg(MessageItem msg) {
+        if (!isAudioMsg(msg)) return false;
+        String fn = Objects.toString(msg.filename, "").toLowerCase(Locale.ROOT);
+        String m = Objects.toString(msg.mimeType, "").toLowerCase(Locale.ROOT);
+        return fn.startsWith("voice_") || fn.startsWith("record_") || m.contains("voice");
+    }
+
     public static boolean isFileCardMsg(MessageItem msg) {
         if (msg == null) return false;
         return !(isImageMsg(msg) || isVideoMsg(msg) || isAudioMsg(msg));
@@ -350,6 +357,7 @@ public final class Models {
         if (m.fileId != null && !m.fileId.isBlank()) {
             if (isImageMsg(m)) return "[Hình ảnh]";
             if (isVideoMsg(m)) return ("[Video] " + Objects.toString(m.filename, "")).trim();
+            if (isVoiceRecordingMsg(m)) return "[Tin nhắn thoại]";
             if (isAudioMsg(m)) return "[Âm thanh]";
             return "[Tệp] " + Objects.toString(m.filename, "Tệp đính kèm");
         }
@@ -390,6 +398,7 @@ public final class Models {
                 return prefix + "đã gửi " + Math.max(1, imgCount) + " ảnh.";
             }
             if (isVideoMsg(last)) return prefix + "đã gửi 1 video.";
+            if (isVoiceRecordingMsg(last)) return prefix + "đã gửi 1 tin nhắn thoại.";
             if (isAudioMsg(last)) return prefix + "đã gửi 1 tệp âm thanh.";
             return prefix + "đã gửi 1 file.";
         }

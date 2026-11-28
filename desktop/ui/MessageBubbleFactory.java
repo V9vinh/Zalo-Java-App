@@ -58,6 +58,8 @@ public class MessageBubbleFactory {
     private final ConcurrentHashMap<String, Image> videoThumbCache = new ConcurrentHashMap<>();
     private final Set<String> pendingVideoThumbs = ConcurrentHashMap.newKeySet();
     private final ConcurrentHashMap<String, List<String>> textSnippetCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Double> audioDurationCache = new ConcurrentHashMap<>();
+    private final Set<String> pendingAudioProbes = ConcurrentHashMap.newKeySet();
 
     private MediaPlayer activeAudioPlayer;
     private Button activeAudioPlayBtn;
@@ -146,7 +148,6 @@ public class MessageBubbleFactory {
             activeAudioPlayer = null;
         }
         if (activeAudioPlayBtn != null) {
-            activeAudioPlayBtn.setGraphic(ZaloIcons.fillIcon(ZaloIcons.P_PLAY_FILL, 12, Color.WHITE));
             activeAudioPlayBtn = null;
         }
         if (activeAudioReset != null) {
@@ -722,8 +723,10 @@ public class MessageBubbleFactory {
             return buildZaloVideoCard(msg, fileId, url, filename, isMine, isLastInGroup);
         }
 
-        // [CHAT - Sound] 3. Audio / File âm thanh kiểu thẻ Zalo PC màu tím + phát trực
-        // tiếp ngay trong bong bóng
+        // [CHAT - Sound] 3. Tin nhắn ghi âm thoại (waveform Zalo PC) hoặc File âm thanh (nhạc)
+        if (Models.isVoiceRecordingMsg(msg)) {
+            return buildZaloVoiceBubble(msg, isMine, isLastInGroup);
+        }
         if (Models.isAudioMsg(msg)) {
             return buildZaloAudioCard(msg, isMine, isLastInGroup);
         }
@@ -1330,6 +1333,189 @@ public class MessageBubbleFactory {
         return b;
     }
 
+    private Node buildZaloVoiceBubble(MessageItem msg, boolean isMine, boolean isLastInGroup) {
+        VBox bubble = new VBox(5);
+        bubble.getStyleClass().add(isMine ? "msg-bubble-mine" : "msg-bubble-theirs");
+        bubble.setMinWidth(262);
+        bubble.setPrefWidth(276);
+        bubble.setMaxWidth(308);
+        bubble.setStyle("-fx-padding: 10px 12px 9px 12px;");
+
+        String fileId = Objects.toString(msg.fileId, "");
+        String filename = Objects.toString(msg.filename, "voice.wav");
+
+        Button playBtn = new Button();
+        playBtn.setMinSize(38, 38);
+        playBtn.setPrefSize(38, 38);
+        playBtn.setMaxSize(38, 38);
+        playBtn.setStyle("-fx-background-color: #0068ff; -fx-background-radius: 999px; -fx-cursor: hand; -fx-padding: 0 0 0 2;");
+        playBtn.setGraphic(ZaloIcons.fillIcon(ZaloIcons.P_PLAY_FILL, 14, Color.WHITE));
+
+        // 32 thanh sóng âm kiểu Zalo PC thật (từ chấm nhỏ hai đầu tới cao dần ở giữa)
+        int[] baseHeights = {
+                3, 3, 3, 4, 3, 4, 6, 8, 5, 11, 14, 10, 16, 18, 13, 17,
+                20, 15, 18, 12, 16, 14, 10, 13, 9, 11, 7, 9, 5, 4, 3, 3
+        };
+        int seed = Math.abs(fileId.hashCode());
+        HBox waveBars = new HBox(2.5);
+        waveBars.setAlignment(Pos.CENTER_LEFT);
+        List<Region> barNodes = new ArrayList<>(baseHeights.length);
+        for (int i = 0; i < baseHeights.length; i++) {
+            int h = baseHeights[i];
+            if (i >= 7 && i <= 24) {
+                int delta = ((seed >> (i % 16)) & 3) - 1;
+                h = Math.max(4, Math.min(20, h + delta));
+            }
+            Region bar = new Region();
+            bar.setMinSize(2.4, h);
+            bar.setPrefSize(2.4, h);
+            bar.setMaxSize(2.4, h);
+            bar.setStyle("-fx-background-color: #b4becb; -fx-background-radius: 2px;");
+            barNodes.add(bar);
+            waveBars.getChildren().add(bar);
+        }
+
+        Region playhead = new Region();
+        playhead.setManaged(false);
+        playhead.resizeRelocate(0, 0, 2.5, 22);
+        playhead.setStyle("-fx-background-color: #081c36; -fx-background-radius: 2px;");
+
+        StackPane waveTrack = new StackPane(waveBars, playhead);
+        waveTrack.setAlignment(Pos.CENTER_LEFT);
+        waveTrack.setMinHeight(22);
+        waveTrack.setPrefHeight(22);
+        waveTrack.setMaxHeight(22);
+        waveTrack.setStyle("-fx-cursor: hand;");
+        waveTrack.widthProperty().addListener((o, ov, nv) -> {
+            double hOff = Math.max(0, (waveTrack.getHeight() - 22) / 2.0);
+            playhead.resizeRelocate(playhead.getLayoutX(), hOff, 2.5, 22);
+        });
+
+        Double cachedDur = audioDurationCache.get(fileId);
+        Label durLbl = new Label(cachedDur != null ? fmtMmSs(cachedDur) : "00:00");
+        durLbl.setStyle("-fx-font-size: 12px; -fx-font-weight: 500; -fx-text-fill: #52627a;");
+
+        Label dotLbl = new Label("•");
+        dotLbl.setStyle("-fx-font-size: 11px; -fx-text-fill: #64748b;");
+
+        Node cloudCheckIco = ZaloIcons.strokeIcon(
+                "M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z M9 15l2 2 4-4",
+                13, Color.web("#52627a"), 1.65);
+
+        HBox subRow = new HBox(5, durLbl, dotLbl, cloudCheckIco);
+        subRow.setAlignment(Pos.CENTER_LEFT);
+
+        VBox waveCol = new VBox(3, waveTrack, subRow);
+        waveCol.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(waveCol, Priority.ALWAYS);
+
+        Button sttBtn = new Button();
+        sttBtn.setMinSize(30, 30);
+        sttBtn.setPrefSize(30, 30);
+        sttBtn.setMaxSize(30, 30);
+        sttBtn.setStyle("-fx-background-color: #cfe2ff; -fx-background-radius: 7px; -fx-cursor: hand; -fx-padding: 0;");
+        sttBtn.setGraphic(ZaloIcons.strokeIcon(
+                "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z M9.5 13.5 L12 7.5 L14.5 13.5 M10.3 11.8 L13.7 11.8",
+                16, Color.web("#004fc4"), 1.75));
+        sttBtn.setTooltip(new Tooltip("Thông tin đoạn ghi âm (chuột phải để tải về)"));
+        sttBtn.setOnAction(e -> {
+            e.consume();
+            actions.onToast("Tin nhắn thoại (" + durLbl.getText() + ") · Nhấn chuột phải để lưu về máy.", "info");
+        });
+
+        HBox mainRow = new HBox(10, playBtn, waveCol, sttBtn);
+        mainRow.setAlignment(Pos.CENTER_LEFT);
+
+        final MediaPlayer[] localHolder = { null };
+        final double[] durHolder = { cachedDur != null ? cachedDur : 0.0 };
+
+        java.util.function.DoubleConsumer updateWaveUi = frac -> {
+            double clamped = Math.max(0.0, Math.min(1.0, frac));
+            int litCount = (int) Math.round(clamped * barNodes.size());
+            for (int i = 0; i < barNodes.size(); i++) {
+                barNodes.get(i).setStyle(i < litCount
+                        ? "-fx-background-color: #0068ff; -fx-background-radius: 2px;"
+                        : "-fx-background-color: #b4becb; -fx-background-radius: 2px;");
+            }
+            double w = waveTrack.getWidth();
+            if (w > 4) {
+                playhead.setLayoutX(Math.max(0, Math.min(w - 2.5, clamped * (w - 2.5))));
+            } else {
+                playhead.setLayoutX(0);
+            }
+        };
+
+        Runnable resetVoiceUi = () -> {
+            localHolder[0] = null;
+            playBtn.setGraphic(ZaloIcons.fillIcon(ZaloIcons.P_PLAY_FILL, 14, Color.WHITE));
+            updateWaveUi.accept(0.0);
+            Double known = audioDurationCache.get(fileId);
+            if (known != null && known > 0) {
+                durLbl.setText(fmtMmSs(known));
+            }
+        };
+
+        if (cachedDur == null && !fileId.isBlank() && pendingAudioProbes.add(fileId)) {
+            net.fetchToTempFile(fileId, filename).thenAccept(path -> {
+                double sec = readWavDurationSeconds(path);
+                if (sec > 0) {
+                    audioDurationCache.put(fileId, sec);
+                    javafx.application.Platform.runLater(() -> {
+                        durHolder[0] = sec;
+                        if (localHolder[0] == null || localHolder[0].getStatus() != MediaPlayer.Status.PLAYING) {
+                            durLbl.setText(fmtMmSs(sec));
+                        }
+                    });
+                }
+            }).exceptionally(ex -> null);
+        }
+
+        Runnable toggleVoice = () -> startOrToggleAudioClip(
+                msg, playBtn, 14, localHolder, resetVoiceUi,
+                totSec -> {
+                    durHolder[0] = totSec;
+                    audioDurationCache.put(fileId, totSec);
+                    durLbl.setText(fmtMmSs(totSec));
+                },
+                (curSec, totSec) -> {
+                    if (totSec > 0) {
+                        updateWaveUi.accept(curSec / totSec);
+                    }
+                    durLbl.setText(fmtMmSs(curSec));
+                },
+                () -> {
+                    playBtn.setGraphic(ZaloIcons.fillIcon(ZaloIcons.P_PLAY_FILL, 14, Color.WHITE));
+                    updateWaveUi.accept(0.0);
+                    durLbl.setText(fmtMmSs(durHolder[0]));
+                },
+                statusText -> durLbl.setText(statusText),
+                durLbl);
+
+        playBtn.setOnAction(e -> toggleVoice.run());
+        waveTrack.setOnMouseClicked(e -> {
+            if (e.getButton() != MouseButton.PRIMARY) return;
+            e.consume();
+            double w = waveTrack.getWidth();
+            double frac = w > 1 ? Math.max(0.0, Math.min(1.0, e.getX() / w)) : 0.0;
+            if (localHolder[0] != null && localHolder[0].getTotalDuration() != null) {
+                double totalMs = localHolder[0].getTotalDuration().toMillis();
+                if (totalMs > 0) {
+                    localHolder[0].seek(javafx.util.Duration.millis(frac * totalMs));
+                    updateWaveUi.accept(frac);
+                    durLbl.setText(fmtMmSs((frac * totalMs) / 1000.0));
+                }
+            } else {
+                toggleVoice.run();
+            }
+        });
+
+        bubble.getChildren().add(mainRow);
+        if (isLastInGroup || msg.starred) {
+            bubble.getChildren().add(buildInlineBubbleTimeRow(msg, false));
+        }
+        return bubble;
+    }
+
     private Node buildZaloAudioCard(MessageItem msg, boolean isMine, boolean isLastInGroup) {
         VBox bubble = new VBox(8);
         bubble.getStyleClass().add(isMine ? "zalo-media-bubble-mine" : "zalo-media-bubble-theirs");
@@ -1338,8 +1524,7 @@ public class MessageBubbleFactory {
         bubble.setMaxWidth(410);
 
         String fileId = Objects.toString(msg.fileId, "");
-        String filename = Objects.toString(msg.filename, "Tin nhắn thoại");
-        boolean audDone = !isMine && prefs.getDownloadedFiles().contains(fileId);
+        String filename = Objects.toString(msg.filename, "File âm thanh");
 
         HBox topRow = new HBox(10);
         topRow.setAlignment(Pos.CENTER_LEFT);
@@ -1394,6 +1579,7 @@ public class MessageBubbleFactory {
         Runnable clearLocal = () -> {
             localHolder[0] = null;
             seek.setValue(0);
+            playBtn.setGraphic(ZaloIcons.fillIcon(ZaloIcons.P_PLAY_FILL, 12, Color.WHITE));
         };
 
         seek.setOnMousePressed(e -> dragging[0] = true);
@@ -1408,110 +1594,20 @@ public class MessageBubbleFactory {
         Runnable toggleAudio = () -> {
             playerBar.setVisible(true);
             playerBar.setManaged(true);
-            if (localHolder[0] != null) {
-                if (localHolder[0].getStatus() == MediaPlayer.Status.PLAYING) {
-                    localHolder[0].pause();
-                    playBtn.setGraphic(ZaloIcons.fillIcon(ZaloIcons.P_PLAY_FILL, 12, Color.WHITE));
-                } else {
-                    if (activeAudioPlayer != null && activeAudioPlayer != localHolder[0])
-                        stopActiveAudio();
-                    activeAudioPlayer = localHolder[0];
-                    activeAudioPlayBtn = playBtn;
-                    activeAudioReset = clearLocal;
-                    localHolder[0].play();
-                    playBtn.setGraphic(ZaloIcons.fillIcon(ZaloIcons.P_PAUSE_FILL, 12, Color.WHITE));
-                }
-                return;
-            }
-            durLbl.setText("Đang tải...");
-            final java.util.function.BiConsumer<Path, Boolean>[] startAudio = new java.util.function.BiConsumer[1];
-            java.util.function.Consumer<Path> transcodeAndPlayAudio = rawPath -> {
-                javafx.application.Platform.runLater(() -> durLbl.setText("Đang chuẩn hóa codec..."));
-                java.util.concurrent.CompletableFuture.supplyAsync(() -> {
-                    try {
-                        return LocalMediaTranscoder.ensureJavaFxPlayableAudio(rawPath);
-                    } catch (Exception ex) {
-                        throw new java.util.concurrent.CompletionException(ex);
-                    }
-                }).thenAccept(
-                        wavPath -> javafx.application.Platform.runLater(() -> startAudio[0].accept(wavPath, false)))
-                        .exceptionally(ex -> {
-                            javafx.application.Platform.runLater(() -> openFallbackMedia(rawPath, durLbl));
-                            return null;
-                        });
-            };
-
-            startAudio[0] = (audioPath, allowFallback) -> {
-                try {
-                    stopActiveAudio();
-                    Media media = new Media(audioPath.toUri().toString());
-                    MediaPlayer mp = new MediaPlayer(media);
-                    localHolder[0] = mp;
-                    activeAudioPlayer = mp;
-                    activeAudioPlayBtn = playBtn;
-                    activeAudioReset = clearLocal;
-                    final boolean[] handledErr = { false };
-                    Runnable onErr = () -> {
-                        if (handledErr[0])
-                            return;
-                        handledErr[0] = true;
-                        try {
-                            mp.dispose();
-                        } catch (Exception ignored) {
-                        }
-                        if (localHolder[0] == mp)
-                            localHolder[0] = null;
-                        if (activeAudioPlayer == mp)
-                            activeAudioPlayer = null;
-                        if (allowFallback)
-                            transcodeAndPlayAudio.accept(audioPath);
-                        else
-                            openFallbackMedia(audioPath, durLbl);
-                    };
-                    mp.setOnReady(() -> {
-                        double sec = mp.getTotalDuration().toSeconds();
-                        durLbl.setText("0:00 / " + fmtSec(sec));
-                        mp.play();
-                        playBtn.setGraphic(ZaloIcons.fillIcon(ZaloIcons.P_PAUSE_FILL, 12, Color.WHITE));
-                    });
-                    mp.currentTimeProperty().addListener((o, ov, nv) -> {
-                        if (mp.getTotalDuration() == null)
-                            return;
-                        double tot = mp.getTotalDuration().toSeconds();
-                        double cur = nv.toSeconds();
-                        if (!dragging[0] && tot > 0)
-                            seek.setValue((cur / tot) * 100.0);
-                        durLbl.setText(fmtSec(cur) + " / " + fmtSec(tot));
-                    });
-                    mp.setOnEndOfMedia(() -> {
-                        mp.stop();
+            startOrToggleAudioClip(
+                    msg, playBtn, 12, localHolder, clearLocal,
+                    totSec -> durLbl.setText("0:00 / " + fmtSec(totSec)),
+                    (curSec, totSec) -> {
+                        if (!dragging[0] && totSec > 0)
+                            seek.setValue((curSec / totSec) * 100.0);
+                        durLbl.setText(fmtSec(curSec) + " / " + fmtSec(totSec));
+                    },
+                    () -> {
                         seek.setValue(0);
                         playBtn.setGraphic(ZaloIcons.fillIcon(ZaloIcons.P_PLAY_FILL, 12, Color.WHITE));
-                    });
-                    media.setOnError(onErr);
-                    mp.setOnError(onErr);
-                } catch (Exception ex) {
-                    if (allowFallback)
-                        transcodeAndPlayAudio.accept(audioPath);
-                    else
-                        openFallbackMedia(audioPath, durLbl);
-                }
-            };
-
-            net.fetchToTempFile(msg.fileId, msg.filename)
-                    .thenAccept(path -> javafx.application.Platform.runLater(() -> {
-                        if (LocalMediaTranscoder.needsProactiveAudioTranscode(msg.filename)) {
-                            transcodeAndPlayAudio.accept(path);
-                        } else {
-                            startAudio[0].accept(path, true);
-                        }
-                    })).exceptionally(ex -> {
-                        javafx.application.Platform.runLater(() -> {
-                            durLbl.setText("Lỗi tải audio");
-                            actions.onToast("Không phát được audio.", "error");
-                        });
-                        return null;
-                    });
+                    },
+                    durLbl::setText,
+                    durLbl);
         };
 
         playBtn.setOnAction(e -> toggleAudio.run());
@@ -1529,6 +1625,148 @@ public class MessageBubbleFactory {
             bubble.getChildren().add(buildInlineBubbleTimeRow(msg, false));
         }
         return bubble;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void startOrToggleAudioClip(
+            MessageItem msg,
+            Button playBtn,
+            double iconSize,
+            MediaPlayer[] localHolder,
+            Runnable clearLocal,
+            java.util.function.DoubleConsumer onReadyDuration,
+            java.util.function.BiConsumer<Double, Double> onProgress,
+            Runnable onEnded,
+            java.util.function.Consumer<String> onStatusText,
+            Label fallbackLbl) {
+        if (localHolder[0] != null) {
+            if (localHolder[0].getStatus() == MediaPlayer.Status.PLAYING) {
+                localHolder[0].pause();
+                playBtn.setGraphic(ZaloIcons.fillIcon(ZaloIcons.P_PLAY_FILL, iconSize, Color.WHITE));
+            } else {
+                if (activeAudioPlayer != null && activeAudioPlayer != localHolder[0])
+                    stopActiveAudio();
+                activeAudioPlayer = localHolder[0];
+                activeAudioPlayBtn = playBtn;
+                activeAudioReset = clearLocal;
+                localHolder[0].play();
+                playBtn.setGraphic(ZaloIcons.fillIcon(ZaloIcons.P_PAUSE_FILL, iconSize, Color.WHITE));
+            }
+            return;
+        }
+        onStatusText.accept("Đang tải...");
+        final java.util.function.BiConsumer<Path, Boolean>[] startAudio = new java.util.function.BiConsumer[1];
+        java.util.function.Consumer<Path> transcodeAndPlayAudio = rawPath -> {
+            javafx.application.Platform.runLater(() -> onStatusText.accept("Chuẩn hóa..."));
+            java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                try {
+                    return LocalMediaTranscoder.ensureJavaFxPlayableAudio(rawPath);
+                } catch (Exception ex) {
+                    throw new java.util.concurrent.CompletionException(ex);
+                }
+            }).thenAccept(
+                    wavPath -> javafx.application.Platform.runLater(() -> startAudio[0].accept(wavPath, false)))
+                    .exceptionally(ex -> {
+                        javafx.application.Platform.runLater(() -> openFallbackMedia(rawPath, fallbackLbl));
+                        return null;
+                    });
+        };
+
+        startAudio[0] = (audioPath, allowFallback) -> {
+            try {
+                stopActiveAudio();
+                Media media = new Media(audioPath.toUri().toString());
+                MediaPlayer mp = new MediaPlayer(media);
+                localHolder[0] = mp;
+                activeAudioPlayer = mp;
+                activeAudioPlayBtn = playBtn;
+                activeAudioReset = clearLocal;
+                final boolean[] handledErr = { false };
+                Runnable onErr = () -> {
+                    if (handledErr[0])
+                        return;
+                    handledErr[0] = true;
+                    try {
+                        mp.dispose();
+                    } catch (Exception ignored) {
+                    }
+                    if (localHolder[0] == mp)
+                        localHolder[0] = null;
+                    if (activeAudioPlayer == mp)
+                        activeAudioPlayer = null;
+                    if (allowFallback)
+                        transcodeAndPlayAudio.accept(audioPath);
+                    else
+                        openFallbackMedia(audioPath, fallbackLbl);
+                };
+                mp.setOnReady(() -> {
+                    double sec = mp.getTotalDuration().toSeconds();
+                    onReadyDuration.accept(sec);
+                    mp.play();
+                    playBtn.setGraphic(ZaloIcons.fillIcon(ZaloIcons.P_PAUSE_FILL, iconSize, Color.WHITE));
+                });
+                mp.currentTimeProperty().addListener((o, ov, nv) -> {
+                    if (mp.getTotalDuration() == null)
+                        return;
+                    double tot = mp.getTotalDuration().toSeconds();
+                    double cur = nv.toSeconds();
+                    onProgress.accept(cur, tot);
+                });
+                mp.setOnEndOfMedia(() -> {
+                    mp.stop();
+                    onEnded.run();
+                });
+                media.setOnError(onErr);
+                mp.setOnError(onErr);
+            } catch (Exception ex) {
+                if (allowFallback)
+                    transcodeAndPlayAudio.accept(audioPath);
+                else
+                    openFallbackMedia(audioPath, fallbackLbl);
+            }
+        };
+
+        net.fetchToTempFile(msg.fileId, msg.filename)
+                .thenAccept(path -> javafx.application.Platform.runLater(() -> {
+                    if (LocalMediaTranscoder.needsProactiveAudioTranscode(msg.filename)) {
+                        transcodeAndPlayAudio.accept(path);
+                    } else {
+                        startAudio[0].accept(path, true);
+                    }
+                })).exceptionally(ex -> {
+                    javafx.application.Platform.runLater(() -> {
+                        onStatusText.accept("Lỗi tải");
+                        actions.onToast("Không phát được audio.", "error");
+                    });
+                    return null;
+                });
+    }
+
+    private static double readWavDurationSeconds(Path path) {
+        try {
+            if (path == null || !java.nio.file.Files.isRegularFile(path)) return 0;
+            byte[] hdr = new byte[44];
+            try (var in = java.nio.file.Files.newInputStream(path)) {
+                int read = in.readNBytes(hdr, 0, 44);
+                if (read < 44) return 0;
+            }
+            if (hdr[0] != 'R' || hdr[1] != 'I' || hdr[2] != 'F' || hdr[3] != 'F') return 0;
+            long byteRate = (hdr[28] & 0xFFL)
+                    | ((hdr[29] & 0xFFL) << 8)
+                    | ((hdr[30] & 0xFFL) << 16)
+                    | ((hdr[31] & 0xFFL) << 24);
+            if (byteRate <= 0) return 0;
+            long size = Math.max(0, java.nio.file.Files.size(path) - 44L);
+            return size / (double) byteRate;
+        } catch (Exception ignored) {
+            return 0;
+        }
+    }
+
+    private static String fmtMmSs(double s) {
+        if (Double.isNaN(s) || Double.isInfinite(s) || s < 0) return "00:00";
+        int total = (int) Math.round(s);
+        return String.format("%02d:%02d", total / 60, total % 60);
     }
 
     private Node wrapMediaWithMeta(Node mediaNode, MessageItem msg, boolean isMine, boolean isLastInGroup) {
