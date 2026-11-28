@@ -107,6 +107,8 @@ public class MessageBubbleFactory {
 
         void onDownloadFileDirect(MessageItem msg);
 
+        void onDownloadAndOpenFile(MessageItem msg);
+
         void onOpenExternalFile(MessageItem msg);
 
         void onOpenFileFolderOrSaveAs(MessageItem msg);
@@ -1552,75 +1554,17 @@ public class MessageBubbleFactory {
 
         topRow.getChildren().addAll(aBadge, infoCol, actBtns);
 
-        // Thanh phát mini bung ra ngay trong bong bóng khi bấm vào thẻ hoặc nút Phát
-        HBox playerBar = new HBox(8);
-        playerBar.setAlignment(Pos.CENTER_LEFT);
-        playerBar.setPadding(new Insets(4, 6, 4, 6));
-        playerBar.setStyle("-fx-background-color: rgba(255,255,255,0.75); -fx-background-radius: 8px;");
-        playerBar.setVisible(false);
-        playerBar.setManaged(false);
-
-        Button playBtn = new Button();
-        playBtn.setMinSize(28, 28);
-        playBtn.setPrefSize(28, 28);
-        playBtn.setMaxSize(28, 28);
-        playBtn.setStyle("-fx-background-color: #8b6ff7; -fx-background-radius: 999px; -fx-cursor: hand;");
-        playBtn.setGraphic(ZaloIcons.fillIcon(ZaloIcons.P_PLAY_FILL, 12, Color.WHITE));
-
-        Slider seek = new Slider(0, 100, 0);
-        seek.setStyle("-fx-cursor: hand;");
-        HBox.setHgrow(seek, Priority.ALWAYS);
-        Label durLbl = new Label("0:00");
-        durLbl.setStyle("-fx-font-size: 11px; -fx-text-fill: #475569;");
-        playerBar.getChildren().addAll(playBtn, seek, durLbl);
-
-        final MediaPlayer[] localHolder = { null };
-        final boolean[] dragging = { false };
-        Runnable clearLocal = () -> {
-            localHolder[0] = null;
-            seek.setValue(0);
-            playBtn.setGraphic(ZaloIcons.fillIcon(ZaloIcons.P_PLAY_FILL, 12, Color.WHITE));
-        };
-
-        seek.setOnMousePressed(e -> dragging[0] = true);
-        seek.setOnMouseReleased(e -> {
-            dragging[0] = false;
-            if (localHolder[0] != null && localHolder[0].getTotalDuration() != null) {
-                double totalMs = localHolder[0].getTotalDuration().toMillis();
-                localHolder[0].seek(javafx.util.Duration.millis((seek.getValue() / 100.0) * totalMs));
-            }
-        });
-
-        Runnable toggleAudio = () -> {
-            playerBar.setVisible(true);
-            playerBar.setManaged(true);
-            startOrToggleAudioClip(
-                    msg, playBtn, 12, localHolder, clearLocal,
-                    totSec -> durLbl.setText("0:00 / " + fmtSec(totSec)),
-                    (curSec, totSec) -> {
-                        if (!dragging[0] && totSec > 0)
-                            seek.setValue((curSec / totSec) * 100.0);
-                        durLbl.setText(fmtSec(curSec) + " / " + fmtSec(totSec));
-                    },
-                    () -> {
-                        seek.setValue(0);
-                        playBtn.setGraphic(ZaloIcons.fillIcon(ZaloIcons.P_PLAY_FILL, 12, Color.WHITE));
-                    },
-                    durLbl::setText,
-                    durLbl);
-        };
-
-        playBtn.setOnAction(e -> toggleAudio.run());
+        Runnable openAudioExternal = () -> actions.onDownloadAndOpenFile(msg);
         aBadge.setOnMouseClicked(e -> {
             if (e.getButton() == MouseButton.PRIMARY)
-                toggleAudio.run();
+                openAudioExternal.run();
         });
         infoCol.setOnMouseClicked(e -> {
             if (e.getButton() == MouseButton.PRIMARY)
-                toggleAudio.run();
+                openAudioExternal.run();
         });
 
-        bubble.getChildren().addAll(topRow, playerBar);
+        bubble.getChildren().add(topRow);
         if (isLastInGroup || msg.starred) {
             bubble.getChildren().add(buildInlineBubbleTimeRow(msg, false));
         }

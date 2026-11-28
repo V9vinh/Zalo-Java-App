@@ -1800,6 +1800,11 @@ public class ZChatController {
             }
 
             @Override
+            public void onDownloadAndOpenFile(MessageItem msg) {
+                downloadAndOpenWithSystemApp(msg);
+            }
+
+            @Override
             public void onOpenExternalFile(MessageItem msg) {
                 openExternalFile(msg);
             }
@@ -2463,6 +2468,10 @@ public class ZChatController {
 
     private void openFileDefaultOrPreview(MessageItem msg) {
         if (msg == null || msg.fileId == null || msg.fileId.isBlank()) return;
+        if (Models.isAudioMsg(msg) && !Models.isVoiceRecordingMsg(msg)) {
+            downloadAndOpenWithSystemApp(msg);
+            return;
+        }
         String ext = Models.getExtension(Objects.toString(msg.filename, ""));
         boolean isPdf = "pdf".equals(ext) || "application/pdf".equalsIgnoreCase(Objects.toString(msg.mimeType, ""));
         boolean hasLocal = prefs.getDownloadedLocalPath(msg.fileId, msg.filename) != null;
@@ -2471,6 +2480,16 @@ public class ZChatController {
         } else {
             openFilePreview(msg);
         }
+    }
+
+    private void downloadAndOpenWithSystemApp(MessageItem msg) {
+        if (msg == null || msg.fileId == null || msg.fileId.isBlank()) return;
+        Path existingLocal = prefs.getDownloadedLocalPath(msg.fileId, msg.filename);
+        if (existingLocal != null && Files.isRegularFile(existingLocal)) {
+            CompletableFuture.runAsync(() -> openPathWithDefaultApp(existingLocal, msg));
+            return;
+        }
+        downloadFileDirect(msg, true);
     }
 
     private void openExternalFile(MessageItem msg) {
@@ -2594,6 +2613,10 @@ public class ZChatController {
     }
 
     private void downloadFileDirect(MessageItem msg) {
+        downloadFileDirect(msg, false);
+    }
+
+    private void downloadFileDirect(MessageItem msg, boolean forceOpenAfter) {
         if (msg == null || msg.fileId == null || msg.fileId.isBlank()) return;
         try {
             Path downloadsDir = resolveDownloadsDir();
@@ -2618,9 +2641,9 @@ public class ZChatController {
                     if (rightPanel.isVisible()) rightPanel.render();
                     toasts.show("Đã tải về " + downloadsDir.getFileName() + "/" + p.getFileName(), "success");
 
-                    // Tự động mở file PDF hoặc Word ngay sau khi tải về Downloads xong
+                    // Tự động mở bằng app mặc định của máy (khi yêu cầu mở file hoặc với PDF/Word)
                     String ext = Models.getExtension(Objects.toString(msg.filename, p.getFileName().toString()));
-                    if (Set.of("pdf", "doc", "docx", "rtf").contains(ext)) {
+                    if (forceOpenAfter || Set.of("pdf", "doc", "docx", "rtf").contains(ext)) {
                         CompletableFuture.runAsync(() -> openPathWithDefaultApp(p, msg));
                     }
                 }
