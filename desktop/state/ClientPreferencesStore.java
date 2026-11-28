@@ -239,6 +239,36 @@ public class ClientPreferencesStore {
         save();
     }
 
+    public synchronized String getFriendCategory(String owner, String friendUsername) {
+        if (owner == null || friendUsername == null || data.friendCategoriesByUser == null) return "";
+        Map<String, String> m = data.friendCategoriesByUser.get(owner);
+        return m == null ? "" : Objects.toString(m.get(friendUsername), "");
+    }
+
+    public synchronized void setFriendCategory(String owner, String friendUsername, String category) {
+        if (owner == null || friendUsername == null) return;
+        if (data.friendCategoriesByUser == null) data.friendCategoriesByUser = new LinkedHashMap<>();
+        Map<String, String> m = data.friendCategoriesByUser.computeIfAbsent(owner, k -> new LinkedHashMap<>());
+        if (category == null || category.isBlank()) m.remove(friendUsername);
+        else m.put(friendUsername, category.trim());
+        save();
+    }
+
+    public synchronized String getFriendAlias(String owner, String friendUsername) {
+        if (owner == null || friendUsername == null || data.friendAliasesByUser == null) return "";
+        Map<String, String> m = data.friendAliasesByUser.get(owner);
+        return m == null ? "" : Objects.toString(m.get(friendUsername), "");
+    }
+
+    public synchronized void setFriendAlias(String owner, String friendUsername, String alias) {
+        if (owner == null || friendUsername == null) return;
+        if (data.friendAliasesByUser == null) data.friendAliasesByUser = new LinkedHashMap<>();
+        Map<String, String> m = data.friendAliasesByUser.computeIfAbsent(owner, k -> new LinkedHashMap<>());
+        if (alias == null || alias.isBlank()) m.remove(friendUsername);
+        else m.put(friendUsername, alias.trim());
+        save();
+    }
+
     public void close() {
         try { if (slotLock != null) slotLock.release(); } catch (Exception ignored) { }
         try { if (slotLockChannel != null) slotLockChannel.close(); } catch (Exception ignored) { }
@@ -257,5 +287,7 @@ public class ClientPreferencesStore {
         Map<String, String> activeConvByUser = new LinkedHashMap<>();
         List<String> downloadedFiles = new ArrayList<>();
         Map<String, String> downloadedFilePaths = new LinkedHashMap<>();
+        Map<String, Map<String, String>> friendCategoriesByUser = new LinkedHashMap<>();
+        Map<String, Map<String, String>> friendAliasesByUser = new LinkedHashMap<>();
     }
 }

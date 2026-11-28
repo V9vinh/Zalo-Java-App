@@ -353,7 +353,7 @@
     -fx-cursor: hand;
 }
 .contacts-main {
-    -fx-background-color: #f4f5f7;
+    -fx-background-color: #f3f5f8;
 }
 .contacts-card {
     -fx-background-color: #ffffff;
@@ -366,11 +366,60 @@
     -fx-background-color: #ffffff;
     -fx-border-color: #f1f3f6;
     -fx-border-width: 0 0 1px 0;
-    -fx-padding: 11px 18px;
+    -fx-padding: 10px 20px;
     -fx-cursor: hand;
 }
 .contacts-row:hover {
-    -fx-background-color: #f5f7fa;
+    -fx-background-color: #f3f5f8;
+}
+.contacts-dropdown-btn {
+    -fx-background-color: #ffffff;
+    -fx-border-color: #d9dee6;
+    -fx-border-radius: 6px;
+    -fx-background-radius: 6px;
+    -fx-padding: 0 12px;
+    -fx-min-height: 34px;
+    -fx-max-height: 34px;
+    -fx-cursor: hand;
+}
+.contacts-dropdown-btn:hover {
+    -fx-border-color: #b4c0d0;
+    -fx-background-color: #fafbfd;
+}
+.contacts-more-btn {
+    -fx-background-color: transparent;
+    -fx-background-radius: 6px;
+    -fx-min-width: 30px;
+    -fx-pref-width: 30px;
+    -fx-max-width: 30px;
+    -fx-min-height: 30px;
+    -fx-pref-height: 30px;
+    -fx-max-height: 30px;
+    -fx-padding: 0;
+    -fx-cursor: hand;
+}
+.contacts-more-btn:hover {
+    -fx-background-color: #e7ebf2;
+}
+.contacts-popup-menu {
+    -fx-background-color: #ffffff;
+    -fx-background-radius: 8px;
+    -fx-border-color: #e2e6ee;
+    -fx-border-radius: 8px;
+    -fx-border-width: 1px;
+    -fx-padding: 6px 0;
+    -fx-effect: dropshadow(gaussian, rgba(15, 30, 55, 0.16), 14, 0, 0, 4);
+}
+.contacts-popup-item {
+    -fx-background-color: transparent;
+    -fx-padding: 9px 16px;
+    -fx-font-size: 13.5px;
+    -fx-text-fill: #081c36;
+    -fx-cursor: hand;
+    -fx-alignment: CENTER_LEFT;
+}
+.contacts-popup-item:hover {
+    -fx-background-color: #f3f5f8;
 }
 
 /* ── Chat Area ────────────────────────────────────────────────── */

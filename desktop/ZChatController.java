@@ -91,7 +91,7 @@ public class ZChatController {
         this.loginPane = new LoginPane(buildLoginActions(), defaultHost, defaultPort);
         this.leftSidebar = new LeftSidebarPane(state, net, buildLeftSidebarActions());
         this.convList = new ConversationListPane(state, net, prefs, buildConvListActions());
-        this.contactsView = new ContactsMainView(state, net, buildContactsViewActions());
+        this.contactsView = new ContactsMainView(state, net, prefs, buildContactsViewActions());
         this.chatArea = new ChatAreaPane(state, net, prefs, buildChatAreaActions(), buildBubbleActions());
         this.rightPanel = new RightInfoPanel(state, net, buildRightPanelActions());
         this.mediaViewer = new MediaViewerOverlay(net, buildMediaViewerActions());
@@ -1527,6 +1527,11 @@ public class ZChatController {
             @Override
             public void onConfirmUnfriend(String username) {
                 confirmUnfriend(username);
+            }
+
+            @Override
+            public void onToggleBlockUser(String username, boolean currentlyBlocked) {
+                toggleBlockUser(username, currentlyBlocked);
             }
 
             @Override
