@@ -2703,7 +2703,7 @@ public class ZChatController {
             list.add(single);
             targetIndex = 0;
         }
-        mediaViewer.open(list, targetIndex);
+        mediaViewer.open(conv.name, list, targetIndex);
     }
 
     private List<MessageItem> collectSelectedMessagesOrdered() {
