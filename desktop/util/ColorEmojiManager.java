@@ -148,6 +148,7 @@ public final class ColorEmojiManager {
 
     public static boolean isEmojiStartCodePoint(int cp) {
         return (cp >= 0x1F300 && cp <= 0x1FAFF)
+                || (cp >= 0x1F1E6 && cp <= 0x1F1FF)
                 || (cp >= 0x2600 && cp <= 0x27BF)
                 || (cp >= 0x2300 && cp <= 0x23FF)
                 || cp == 0x2B50 || cp == 0x2B55 || cp == 0x203C || cp == 0x2049
@@ -155,11 +156,11 @@ public final class ColorEmojiManager {
                 || (cp >= 0x25AA && cp <= 0x25FE) || cp == 0x3030 || cp == 0x303D || cp == 0x3297 || cp == 0x3299;
     }
 
-    public static boolean isPureEmojiMessage(String text) {
-        if (text == null) return false;
+    public static List<String> extractEmojiClusters(String text) {
+        if (text == null) return List.of();
         String t = text.trim();
-        if (t.isEmpty()) return false;
-        int emojiCount = 0;
+        if (t.isEmpty()) return List.of();
+        List<String> out = new ArrayList<>();
         int i = 0;
         while (i < t.length()) {
             int cp = t.codePointAt(i);
@@ -167,11 +168,17 @@ public final class ColorEmojiManager {
                 i += Character.charCount(cp);
                 continue;
             }
-            if (!isEmojiStartCodePoint(cp)) return false;
-            emojiCount++;
-            i += advanceEmojiCluster(t, i);
+            if (!isEmojiStartCodePoint(cp)) return List.of();
+            int len = advanceEmojiCluster(t, i);
+            out.add(t.substring(i, i + len));
+            i += len;
         }
-        return emojiCount >= 1 && emojiCount <= 6;
+        return out;
+    }
+
+    public static boolean isPureEmojiMessage(String text) {
+        List<String> clusters = extractEmojiClusters(text);
+        return !clusters.isEmpty() && clusters.size() <= 6;
     }
 
     public static void appendTextWithColorEmojis(TextFlow flow, String text, String textCssStyle, double emojiSize) {
@@ -204,8 +211,15 @@ public final class ColorEmojiManager {
     }
 
     private static int advanceEmojiCluster(String s, int start) {
-        int len = Character.charCount(s.codePointAt(start));
+        int firstCp = s.codePointAt(start);
+        int len = Character.charCount(firstCp);
         int pos = start + len;
+        if (firstCp >= 0x1F1E6 && firstCp <= 0x1F1FF && pos < s.length()) {
+            int secondCp = s.codePointAt(pos);
+            if (secondCp >= 0x1F1E6 && secondCp <= 0x1F1FF) {
+                pos += Character.charCount(secondCp);
+            }
+        }
         while (pos < s.length()) {
             int nextCp = s.codePointAt(pos);
             int nc = Character.charCount(nextCp);

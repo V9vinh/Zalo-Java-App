@@ -472,6 +472,23 @@ public class MessageBubbleFactory {
             return buildFileBubble(msg, isMine, isLastInGroup);
         }
 
+        String rawContent = Objects.toString(msg.content, "");
+        boolean pureEmoji = ColorEmojiManager.isPureEmojiMessage(rawContent);
+        if (pureEmoji && replyCard == null && (searchQuery == null || searchQuery.isBlank())) {
+            List<String> clusters = ColorEmojiManager.extractEmojiClusters(rawContent);
+            double emojiSize = clusters.size() == 1 ? 46 : 34;
+            HBox emojiBox = new HBox(4);
+            emojiBox.setAlignment(isMine ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT);
+            emojiBox.getStyleClass().add("msg-bubble-pure-emoji");
+            if (isActiveSearchMatch)
+                emojiBox.getStyleClass().add("msg-bubble-search-match");
+            emojiBox.setPickOnBounds(true);
+            for (String cluster : clusters) {
+                emojiBox.getChildren().add(ColorEmojiManager.createEmojiNode(cluster, emojiSize));
+            }
+            return wrapMediaWithMeta(emojiBox, msg, isMine, isLastInGroup);
+        }
+
         VBox bubble = new VBox(5);
         bubble.getStyleClass().add(isMine ? "msg-bubble-mine" : "msg-bubble-theirs");
         if (isActiveSearchMatch)
@@ -482,8 +499,6 @@ public class MessageBubbleFactory {
         if (replyCard != null)
             bubble.getChildren().add(replyCard);
 
-        String rawContent = Objects.toString(msg.content, "");
-        boolean pureEmoji = ColorEmojiManager.isPureEmojiMessage(rawContent);
         if (pureEmoji && (searchQuery == null || searchQuery.isBlank())) {
             TextFlow emojiFlow = new TextFlow();
             ColorEmojiManager.appendTextWithColorEmojis(emojiFlow, rawContent.trim(),

@@ -459,6 +459,12 @@
     -fx-padding: 9px 13px 10px 13px;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.07), 3, 0, 0, 1);
 }
+.msg-bubble-pure-emoji {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 2px 2px 4px 2px;
+    -fx-effect: null;
+}
 .msg-bubble-flash {
     -fx-border-color: #0068ff;
     -fx-border-width: 2px;
