@@ -68,6 +68,7 @@ public class ZChatController {
 
     private int reconnectAttempts = 0;
     private Timeline periodicRefreshTimer;
+    private PauseTransition hostWaitRetryTimer;
     private final AtomicLong connectEpoch = new AtomicLong(0);
 
     public ZChatController(Stage stage, AppState state, ZChatNetworkClient net, ClientPreferencesStore prefs,
@@ -190,6 +191,7 @@ public class ZChatController {
 
     public void shutdown() {
         if (periodicRefreshTimer != null) periodicRefreshTimer.stop();
+        if (hostWaitRetryTimer != null) hostWaitRetryTimer.stop();
         chatArea.shutdown();
         net.close(true);
         prefs.close();
@@ -201,9 +203,13 @@ public class ZChatController {
     private void connectToServerAsync(String host, int port, Runnable onReady,
                                       java.util.function.Consumer<String> onFailure) {
         final long epoch = connectEpoch.incrementAndGet();
+        if (hostWaitRetryTimer != null) {
+            hostWaitRetryTimer.stop();
+        }
         String cleanHost = (host == null || host.isBlank()) ? "localhost" : host.strip();
         int cleanPort = port > 0 ? port : 8080;
         boolean hostIsSelf = RadminNetworkHelper.isOwnLocalIp(cleanHost);
+        String radminNetName = RadminNetworkHelper.loadRadminConfig().networkName();
 
         loginPane.setServerIndicator(false, "Đang kết nối " + cleanHost + ":" + cleanPort + "...");
 
@@ -232,7 +238,18 @@ public class ZChatController {
             if (ex != null) {
                 Throwable root = ex.getCause() != null ? ex.getCause() : ex;
                 String msg = Objects.toString(root.getMessage(), "Không thể kết nối máy chủ.");
-                loginPane.setServerIndicator(false, "Mất kết nối (" + cleanHost + ":" + cleanPort + ")");
+                if (!hostIsSelf && state.username == null) {
+                    loginPane.setServerIndicator(false, "Đang chờ Host " + cleanHost + ":" + cleanPort + "...");
+                    hostWaitRetryTimer = new PauseTransition(Duration.seconds(3));
+                    hostWaitRetryTimer.setOnFinished(ev -> {
+                        if (epoch == connectEpoch.get() && state.username == null && !net.isConnected()) {
+                            connectToServerAsync(cleanHost, cleanPort, null, null);
+                        }
+                    });
+                    hostWaitRetryTimer.play();
+                } else {
+                    loginPane.setServerIndicator(false, "Mất kết nối (" + cleanHost + ":" + cleanPort + ")");
+                }
                 if (onFailure != null) onFailure.accept(msg);
             } else {
                 reconnectAttempts = 0;
@@ -241,7 +258,13 @@ public class ZChatController {
                 state.currentTls = net.isUsingTls();
                 prefs.saveServerAddress(cleanHost, cleanPort);
                 String protoLabel = net.isUsingTls() ? "WSS/TLS" : "WS";
-                loginPane.setServerIndicator(true, "Đã sẵn sàng · " + cleanHost + ":" + cleanPort + " (" + protoLabel + ")");
+                if (hostIsSelf) {
+                    String myIp = RadminNetworkHelper.detectRadminIp();
+                    loginPane.setServerIndicator(true, "Host · " + radminNetName + " ("
+                            + (myIp.isEmpty() ? cleanHost : myIp) + ":" + cleanPort + ")");
+                } else {
+                    loginPane.setServerIndicator(true, radminNetName + " · " + cleanHost + ":" + cleanPort + " (" + protoLabel + ")");
+                }
                 if (onReady != null) onReady.run();
             }
         }));

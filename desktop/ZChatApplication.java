@@ -52,15 +52,13 @@ public class ZChatApplication extends Application {
         ClientPreferencesStore prefs = new ClientPreferencesStore(explicitProfile);
         prefs.load();
 
+        RadminNetworkHelper.RadminProfileConfig radminCfg = RadminNetworkHelper.loadRadminConfig();
         String initialHost = (overrideHost != null && !overrideHost.isBlank())
                 ? overrideHost
                 : RadminNetworkHelper.resolveInitialHost(prefs.getLastHost(), prefs.hasExplicitServerChoice());
         int initialPort = overridePort > 0
                 ? overridePort
-                : (overrideHost == null && !prefs.hasExplicitServerChoice()
-                        && !LocalServerHost.isLocalHost(initialHost)
-                        ? RadminNetworkHelper.loadRadminConfig().hostPort()
-                        : prefs.getLastPort());
+                : (radminCfg.autoConnect() ? radminCfg.hostPort() : prefs.getLastPort());
 
         ZChatNetworkClient net = new ZChatNetworkClient();
         LocalServerHost localServer = new LocalServerHost();

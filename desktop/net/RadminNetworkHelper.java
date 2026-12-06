@@ -17,11 +17,11 @@ import java.util.*;
  */
 public final class RadminNetworkHelper {
     public static final String DEFAULT_NETWORK_NAME = "ZaloChat";
-    public static final String DEFAULT_HOST_NAME = "DESKTOP-DL1V2PB";
-    public static final String DEFAULT_HOST_IP = "26.171.15.145";
+    public static final String DEFAULT_HOST_NAME = "LAPTOP-1CV055I6";
+    public static final String DEFAULT_HOST_IP = "26.137.208.58";
     public static final int DEFAULT_HOST_PORT = 8080;
     private static final String DEFAULT_PEERS_SPEC =
-            "DESKTOP-DL1V2PB@26.171.15.145,LAPTOP-1CV055I6@26.137.208.58,LAPTOP-7J6PT5QQ@26.179.152.212";
+            "LAPTOP-1CV055I6@26.137.208.58,DESKTOP-DL1V2PB@26.171.15.145,LAPTOP-7J6PT5QQ@26.179.152.212";
 
     private RadminNetworkHelper() {}
 
@@ -29,12 +29,12 @@ public final class RadminNetworkHelper {
 
     public record RadminPeerPreset(String machineName, String ipAddress, int port, boolean isConfiguredHost) {}
 
-    public record RadminProfileConfig(String networkName, String hostName, String hostIp, int hostPort,
-                                      List<RadminPeerPreset> peers) {}
+    public record RadminProfileConfig(boolean autoConnect, String networkName, String hostName, String hostIp,
+                                      int hostPort, List<RadminPeerPreset> peers) {}
 
     /**
      * Nạp cấu hình Radmin VPN từ application.properties (trên đĩa hoặc classpath),
-     * fallback về nhóm mặc định ZaloChat (DESKTOP-DL1V2PB + 2 laptop bạn bè).
+     * fallback về nhóm mặc định ZaloChat (LAPTOP-1CV055I6 làm Host + 2 máy thành viên).
      */
     public static RadminProfileConfig loadRadminConfig() {
         Properties props = new Properties();
@@ -49,6 +49,7 @@ public final class RadminNetworkHelper {
             } catch (Exception ignored) { }
         }
 
+        boolean autoConnect = !"false".equalsIgnoreCase(trimOrDefault(props.getProperty("radmin.auto.connect"), "true"));
         String netName = trimOrDefault(props.getProperty("radmin.network.name"), DEFAULT_NETWORK_NAME);
         String hostName = trimOrDefault(props.getProperty("radmin.host.name"), DEFAULT_HOST_NAME);
         String hostIp = trimOrDefault(props.getProperty("radmin.host.ip"), DEFAULT_HOST_IP);
@@ -84,31 +85,28 @@ public final class RadminNetworkHelper {
             parsed.put(hostIp, new RadminPeerPreset(hostName, hostIp, hostPort, true));
         }
 
-        return new RadminProfileConfig(netName, hostName, hostIp, hostPort, List.copyOf(parsed.values()));
+        return new RadminProfileConfig(autoConnect, netName, hostName, hostIp, hostPort, List.copyOf(parsed.values()));
     }
 
     /**
-     * Chọn host khởi động thông minh:
-     * - Nếu người dùng đã chọn thủ công từ trước -> giữ nguyên.
-     * - Nếu máy đang chạy là một thiết bị bạn bè đã cấu hình trong Radmin (vd LAPTOP-1CV055I6 / LAPTOP-7J6PT5QQ)
-     *   và không phải Host chính -> tự động trỏ về Host đã cấu hình (DESKTOP-DL1V2PB: 26.171.15.145).
+     * Chọn host khởi động hoàn toàn tự động theo cấu hình Radmin VPN trong application.properties:
+     * - Nếu radmin.auto.connect=true và máy đang bật Radmin VPN:
+     *   + Nếu chính máy này là Host (ip trùng radmin.host.ip) -> trả về "localhost" để tự bật Server Host.
+     *   + Nếu máy này là máy thành viên -> trả về radmin.host.ip để tự nối thẳng vào Host.
+     * - Nếu chưa bật Radmin VPN -> fallback về "localhost" để vẫn chạy cục bộ được.
      */
     public static String resolveInitialHost(String savedLastHost, boolean hasExplicitServerChoice) {
-        String cleanSaved = (savedLastHost == null || savedLastHost.isBlank()) ? "localhost" : savedLastHost.strip();
-        if (hasExplicitServerChoice) {
-            return cleanSaved;
-        }
         RadminProfileConfig cfg = loadRadminConfig();
-        if (cfg.hostIp().isBlank() || isOwnLocalIp(cfg.hostIp())) {
-            return cleanSaved;
-        }
-        if (LocalServerHost.isLocalHost(cleanSaved)) {
-            for (RadminPeerPreset peer : cfg.peers()) {
-                if (!peer.isConfiguredHost() && isOwnLocalIp(peer.ipAddress())) {
-                    return cfg.hostIp();
-                }
+        if (cfg.autoConnect() && !cfg.hostIp().isBlank()) {
+            if (isOwnLocalIp(cfg.hostIp())) {
+                return "localhost";
             }
+            if (!detectRadminIp().isBlank()) {
+                return cfg.hostIp();
+            }
+            return "localhost";
         }
+        String cleanSaved = (savedLastHost == null || savedLastHost.isBlank()) ? "localhost" : savedLastHost.strip();
         return cleanSaved;
     }
 
