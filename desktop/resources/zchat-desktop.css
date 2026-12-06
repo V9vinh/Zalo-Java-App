@@ -789,21 +789,21 @@
     -fx-cursor: hand;
 }
 .msg-delivered-pill {
-    -fx-background-color: #6E737D;
+    -fx-background-color: #9AA1AC;
     -fx-text-fill: #FFFFFF;
     -fx-font-size: 11px;
     -fx-font-weight: 500;
     -fx-background-radius: 9999px;
-    -fx-padding: 2px 8px;
+    -fx-padding: 2px 9px;
     -fx-alignment: center;
 }
 .msg-seen-pill {
-    -fx-background-color: #0052CC;
+    -fx-background-color: #9AA1AC;
     -fx-text-fill: #FFFFFF;
     -fx-font-size: 11px;
-    -fx-font-weight: 600;
+    -fx-font-weight: 500;
     -fx-background-radius: 9999px;
-    -fx-padding: 2px 8px;
+    -fx-padding: 2px 9px;
     -fx-alignment: center;
 }
 .scroll-bottom-fab {

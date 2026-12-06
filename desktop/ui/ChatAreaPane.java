@@ -1165,9 +1165,7 @@ public class ChatAreaPane extends StackPane {
                 isSeen = conv.peerLastReadAt.compareTo(lastMsg.timestamp) >= 0;
             }
         }
-        delivLbl.setText(isSeen ? "✓✓ Đã xem" : (peerOnline ? "✓✓ Đã nhận" : "✓ Đã gửi"));
-        delivLbl.getStyleClass().removeAll("msg-seen-pill", "msg-delivered-pill");
-        delivLbl.getStyleClass().add(isSeen ? "msg-seen-pill" : "msg-delivered-pill");
+        MessageBubbleFactory.applyDeliveryPillState(delivLbl, isSeen, peerOnline);
     }
 
     private HBox centeredPill(String text) {

@@ -445,15 +445,9 @@ public class MessageBubbleFactory {
                     isSeen = convObj.peerLastReadAt.compareTo(msg.timestamp) >= 0;
                 }
             }
-            Label delivLbl = new Label(isSeen ? "Đã xem" : (peerOnline ? "Đã nhận" : "Đã gửi"));
+            Label delivLbl = new Label();
             delivLbl.setId("delivery-status-pill");
-            delivLbl.setGraphic(ZaloIcons.strokeIcon(
-                    (isSeen || peerOnline) ? ZaloIcons.P_CHECK_DOUBLE : ZaloIcons.P_CHECK_SINGLE,
-                    13, Color.WHITE, 2.2));
-            delivLbl.setGraphicTextGap(4);
-            delivLbl.setContentDisplay(ContentDisplay.LEFT);
-            delivLbl.setAlignment(Pos.CENTER);
-            delivLbl.getStyleClass().add(isSeen ? "msg-seen-pill" : "msg-delivered-pill");
+            applyDeliveryPillState(delivLbl, isSeen, peerOnline);
             VBox.setMargin(delivLbl, new Insets(4, 0, 0, 0));
             body.getChildren().add(delivLbl);
         }
@@ -486,6 +480,19 @@ public class MessageBubbleFactory {
             row.setCacheHint(javafx.scene.CacheHint.SPEED);
         }
         return row;
+    }
+
+    public static void applyDeliveryPillState(Label delivLbl, boolean isSeen, boolean peerOnline) {
+        if (delivLbl == null) return;
+        delivLbl.setText(isSeen ? "Đã xem" : (peerOnline ? "Đã nhận" : "Đã gửi"));
+        String iconPath = isSeen ? ZaloIcons.P_EYE
+                : (peerOnline ? ZaloIcons.P_CHECK_DOUBLE : ZaloIcons.P_CHECK_SINGLE);
+        delivLbl.setGraphic(ZaloIcons.strokeIcon(iconPath, 13, Color.WHITE, 2.1));
+        delivLbl.setGraphicTextGap(4);
+        delivLbl.setContentDisplay(ContentDisplay.LEFT);
+        delivLbl.setAlignment(Pos.CENTER);
+        delivLbl.getStyleClass().removeAll("msg-seen-pill", "msg-delivered-pill");
+        delivLbl.getStyleClass().add(isSeen ? "msg-seen-pill" : "msg-delivered-pill");
     }
 
     private Button circleActionBtn(Node graphic, String tooltip) {
