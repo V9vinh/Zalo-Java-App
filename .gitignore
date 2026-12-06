@@ -1,9 +1,10 @@
 target/
-dist/
-server/certificates/*.p12
-server/certificates/*.jks
-server/certificates/*.key
-server/certificates/*.pem
+**/*.p12
+**/*.jks
+**/*.key
+**/*.pem
 server/certificates/*.crt
 client/certificates/*.crt
+dist/ZChat/server/certificates/*.crt
+dist/ZChat/client/certificates/*.crt
 *.log
