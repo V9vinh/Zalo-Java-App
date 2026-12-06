@@ -308,12 +308,16 @@ public class MessageBubbleFactory {
             Tooltip.install(bubbleNode, new Tooltip(Objects.toString(msg.from, "") + " · " + fullAt));
         }
 
-        // Nút cảm xúc ở góc dưới phải của bong bóng
+        // Nút cảm xúc & pill số lượng ở góc dưới phải của bong bóng (chuẩn Zalo PC)
         StackPane bubbleWithCornerReaction = new StackPane(bubbleNode);
         bubbleWithCornerReaction.setAlignment(Pos.BOTTOM_RIGHT);
         ReactionInfo myReaction = msg.reactions.stream()
                 .filter(r -> Objects.equals(r.username, state.username))
                 .findFirst().orElse(null);
+
+        HBox reactionPills = (msg.messageId != null && msg.reactions != null && !msg.reactions.isEmpty())
+                ? buildReactionPills(msg)
+                : null;
 
         Button reactTrigger = new Button();
         reactTrigger.getStyleClass().add("reaction-trigger");
@@ -322,21 +326,32 @@ public class MessageBubbleFactory {
             reactTrigger.setGraphic(ColorEmojiManager.createEmojiNode(myReaction.emoji, 14));
             reactTrigger.setStyle("-fx-padding: 0;");
             reactTrigger.setVisible(true);
-            reactTrigger.setTooltip(new Tooltip("Xem người đã bày tỏ"));
-            reactTrigger.setOnAction(e -> actions.onShowReactionPeople(msg));
+            reactTrigger.setTooltip(new Tooltip("Đổi / bỏ cảm xúc"));
         } else {
             reactTrigger.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_THUMB_UP, 13, Color.web("#758398"), 2.0));
             reactTrigger.setVisible(false);
             reactTrigger.setTooltip(new Tooltip("Bày tỏ cảm xúc"));
-            reactTrigger.setOnAction(e -> {
-                e.consume();
-                showReactionPickerPopup(reactTrigger, msg);
-            });
         }
-        StackPane.setAlignment(reactTrigger, Pos.BOTTOM_RIGHT);
-        StackPane.setMargin(reactTrigger, new Insets(0, 6, -10, 0));
+        reactTrigger.setOnAction(e -> {
+            e.consume();
+            showReactionPickerPopup(reactTrigger, msg);
+        });
+
+        HBox cornerReactionOverlay = new HBox(4);
+        cornerReactionOverlay.setAlignment(Pos.CENTER_RIGHT);
+        cornerReactionOverlay.setMinWidth(Region.USE_PREF_SIZE);
+        cornerReactionOverlay.setMaxWidth(Region.USE_PREF_SIZE);
+        cornerReactionOverlay.setMinHeight(Region.USE_PREF_SIZE);
+        cornerReactionOverlay.setMaxHeight(Region.USE_PREF_SIZE);
+        cornerReactionOverlay.setPickOnBounds(false);
+        if (reactionPills != null) {
+            cornerReactionOverlay.getChildren().add(reactionPills);
+        }
+        cornerReactionOverlay.getChildren().add(reactTrigger);
+        StackPane.setAlignment(cornerReactionOverlay, Pos.BOTTOM_RIGHT);
+        StackPane.setMargin(cornerReactionOverlay, new Insets(0, 8, -12, 0));
         if (msg.messageId != null && !state.multiSelectMode) {
-            bubbleWithCornerReaction.getChildren().add(reactTrigger);
+            bubbleWithCornerReaction.getChildren().add(cornerReactionOverlay);
         }
 
         // Hover action circles (Trả lời, Chuyển tiếp, ... Thêm)
@@ -402,16 +417,10 @@ public class MessageBubbleFactory {
             });
         }
 
-        body.getChildren().add(bubbleRow);
-
-        // Reaction pills dưới bong bóng
-        if (msg.messageId != null && msg.reactions != null && !msg.reactions.isEmpty()) {
-            HBox reactionPills = buildReactionPills(msg);
-            if (reactionPills != null) {
-                VBox.setMargin(reactionPills, new Insets(2, isMine ? 32 : 0, 0, isMine ? 0 : 4));
-                body.getChildren().add(reactionPills);
-            }
+        if (reactionPills != null) {
+            VBox.setMargin(bubbleRow, new Insets(0, 0, 12, 0));
         }
+        body.getChildren().add(bubbleRow);
 
         // [CHAT - State] [CHAT - P2P] [CHAT - Group] Trạng thái Đã xem / Đã nhận / Đã
         // gửi trên

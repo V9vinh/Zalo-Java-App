@@ -91,8 +91,11 @@ public class ChatAreaPane extends StackPane {
     private final HBox multiSelectBar = new HBox(10);
     private final VBox composerShell = new VBox(3);
     private final HBox replyPreviewBar = new HBox(10);
-    private final HBox emojiPreviewBar = new HBox(8);
-    private final javafx.scene.text.TextFlow emojiPreviewFlow = new javafx.scene.text.TextFlow();
+    private final StackPane composerInputStack = new StackPane();
+    private final ScrollPane richComposerScroll = new ScrollPane();
+    private final javafx.scene.text.TextFlow richComposerFlow = new javafx.scene.text.TextFlow();
+    private final Region richCaretBar = new Region();
+    private final javafx.animation.Timeline richCaretBlink = new javafx.animation.Timeline();
     private final HBox composerToolbar = new HBox(5);
     private final Button attachBtn = new Button();
     private final Button micBtn = new Button();
@@ -519,19 +522,7 @@ public class ChatAreaPane extends StackPane {
         replyPreviewBar.setVisible(false);
         replyPreviewBar.setManaged(false);
 
-        // Live color-emoji preview strip (renders full-color Twemoji above TextArea when typing emojis)
-        emojiPreviewBar.setAlignment(Pos.CENTER_LEFT);
-        emojiPreviewBar.setPadding(new Insets(5, 16, 4, 16));
-        emojiPreviewBar.setStyle("-fx-background-color: #FAFBFD; -fx-border-color: #EAEDF0; -fx-border-width: 0 0 1px 0;");
-        Label emPrevLbl = new Label("Emoji:");
-        emPrevLbl.setStyle("-fx-font-size: 11.5px; -fx-font-weight: 600; -fx-text-fill: #727687;");
-        emojiPreviewFlow.setLineSpacing(2);
-        HBox.setHgrow(emojiPreviewFlow, Priority.ALWAYS);
-        emojiPreviewBar.getChildren().addAll(emPrevLbl, emojiPreviewFlow);
-        emojiPreviewBar.setVisible(false);
-        emojiPreviewBar.setManaged(false);
-
-        // Input row
+        // Input row (single-row inline color-emoji composer overlay)
         HBox inputRow = new HBox(8);
         inputRow.setAlignment(Pos.CENTER_LEFT);
         inputRow.setPadding(new Insets(10, 16, 10, 16));
@@ -552,7 +543,37 @@ public class ChatAreaPane extends StackPane {
         messageInput.setMinHeight(36);
         messageInput.setPrefHeight(36);
         messageInput.setMaxHeight(110);
-        HBox.setHgrow(messageInput, Priority.ALWAYS);
+
+        richCaretBar.setMinSize(1.5, 18);
+        richCaretBar.setPrefSize(1.5, 18);
+        richCaretBar.setMaxSize(1.5, 18);
+        richCaretBar.setTranslateY(2);
+        richCaretBar.setStyle("-fx-background-color: #191B24;");
+        richCaretBlink.getKeyFrames().setAll(new javafx.animation.KeyFrame(
+                Duration.millis(530),
+                ev -> richCaretBar.setVisible(!richCaretBar.isVisible())
+        ));
+        richCaretBlink.setCycleCount(javafx.animation.Animation.INDEFINITE);
+
+        richComposerFlow.setLineSpacing(3);
+        richComposerFlow.setPadding(new Insets(6, 4, 4, 2));
+        richComposerFlow.prefWidthProperty().bind(composerInputStack.widthProperty().subtract(10));
+
+        richComposerScroll.setContent(richComposerFlow);
+        richComposerScroll.setFitToWidth(true);
+        richComposerScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        richComposerScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        richComposerScroll.setMouseTransparent(true);
+        richComposerScroll.setFocusTraversable(false);
+        richComposerScroll.setMinHeight(36);
+        richComposerScroll.setPrefHeight(36);
+        richComposerScroll.setMaxHeight(110);
+        richComposerScroll.setStyle("-fx-background-color: transparent; -fx-background: transparent; -fx-border-width: 0; -fx-padding: 0;");
+        richComposerScroll.setVisible(false);
+
+        composerInputStack.setAlignment(Pos.CENTER_LEFT);
+        composerInputStack.getChildren().addAll(messageInput, richComposerScroll);
+        HBox.setHgrow(composerInputStack, Priority.ALWAYS);
 
         Button inlineEmojiBtn = composerToolBtn(ZaloIcons.P_EMOJI, "Biểu cảm");
         inlineEmojiBtn.setOnAction(e -> toggleEmojiPicker(inlineEmojiBtn));
@@ -569,8 +590,8 @@ public class ChatAreaPane extends StackPane {
         sendBtn.setManaged(false);
         sendBtn.setOnAction(e -> sendMessage());
 
-        inputRow.getChildren().addAll(replyMentionChip, messageInput, inlineEmojiBtn, quickLikeBtn, sendBtn);
-        composerShell.getChildren().addAll(composerToolbar, replyPreviewBar, emojiPreviewBar, inputRow);
+        inputRow.getChildren().addAll(replyMentionChip, composerInputStack, inlineEmojiBtn, quickLikeBtn, sendBtn);
+        composerShell.getChildren().addAll(composerToolbar, replyPreviewBar, inputRow);
 
         inputBar.getChildren().addAll(typingIndicator, uploadProgressBar, recordingBar, multiSelectBar, composerShell);
 
@@ -578,10 +599,13 @@ public class ChatAreaPane extends StackPane {
         messageInput.textProperty().addListener((o, oldVal, newVal) -> {
             updateComposerHeight();
             updateComposerActionBtn();
-            updateEmojiPreviewBar(newVal);
+            renderInlineEmojiOverlay();
             handleTypingNotify();
             handleMentionAutocomplete();
         });
+        messageInput.caretPositionProperty().addListener((o, ov, nv) -> renderInlineEmojiOverlay());
+        messageInput.focusedProperty().addListener((o, ov, nv) -> renderInlineEmojiOverlay());
+        messageInput.selectionProperty().addListener((o, ov, nv) -> renderInlineEmojiOverlay());
 
         messageInput.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             // [CHAT - Image] [CHAT - File] Dán ảnh chụp màn hình hoặc tệp bằng Ctrl+V
@@ -673,8 +697,49 @@ public class ChatAreaPane extends StackPane {
         int lines = Math.max(1, txt.split("\n", -1).length);
         int estWrap = (int) Math.ceil(txt.length() / 56.0);
         int totalLines = Math.min(4, Math.max(lines, estWrap));
-        double h = 34 + (totalLines - 1) * 20;
+        double h = Math.max(36, 36 + (totalLines - 1) * 20);
         messageInput.setPrefHeight(h);
+        richComposerScroll.setPrefHeight(h);
+    }
+
+    private void renderInlineEmojiOverlay() {
+        String text = Objects.toString(messageInput.getText(), "");
+        if (text.isEmpty() || !ColorEmojiManager.containsEmoji(text)) {
+            messageInput.getStyleClass().remove("composer-textarea-hidden-text");
+            richComposerFlow.getChildren().clear();
+            richComposerScroll.setVisible(false);
+            richCaretBlink.stop();
+            return;
+        }
+        if (!messageInput.getStyleClass().contains("composer-textarea-hidden-text")) {
+            messageInput.getStyleClass().add("composer-textarea-hidden-text");
+        }
+        int caretPos = Math.max(0, Math.min(messageInput.getCaretPosition(), text.length()));
+        if (caretPos > 0 && caretPos < text.length() && Character.isLowSurrogate(text.charAt(caretPos))) {
+            caretPos++;
+        }
+
+        richComposerFlow.getChildren().clear();
+        String style = "-fx-fill: #191B24; -fx-font-size: 14px;";
+        if (caretPos > 0) {
+            ColorEmojiManager.appendTextWithColorEmojis(richComposerFlow, text.substring(0, caretPos), style, 21);
+        }
+        if (messageInput.isFocused()) {
+            richCaretBar.setVisible(true);
+            richComposerFlow.getChildren().add(richCaretBar);
+            richCaretBlink.playFromStart();
+        } else {
+            richCaretBlink.stop();
+        }
+        if (caretPos < text.length()) {
+            ColorEmojiManager.appendTextWithColorEmojis(richComposerFlow, text.substring(caretPos), style, 21);
+        }
+
+        richComposerScroll.setPrefHeight(messageInput.getPrefHeight());
+        richComposerScroll.setVisible(true);
+        if (caretPos >= Math.max(0, text.length() - 2)) {
+            richComposerScroll.setVvalue(1.0);
+        }
     }
 
     public void showEmptyState() {
@@ -721,19 +786,6 @@ public class ChatAreaPane extends StackPane {
         renderMessages(true);
         renderMultiSelectBar();
         messageInput.requestFocus();
-    }
-
-    private void updateEmojiPreviewBar(String text) {
-        if (text == null || text.isEmpty() || !ColorEmojiManager.containsEmoji(text)) {
-            emojiPreviewFlow.getChildren().clear();
-            emojiPreviewBar.setVisible(false);
-            emojiPreviewBar.setManaged(false);
-            return;
-        }
-        emojiPreviewFlow.getChildren().clear();
-        ColorEmojiManager.appendTextWithColorEmojis(emojiPreviewFlow, text, "-fx-fill: #191B24; -fx-font-size: 14px;", 20);
-        emojiPreviewBar.setVisible(true);
-        emojiPreviewBar.setManaged(true);
     }
 
     public void updateHeaderStatus() {
@@ -961,7 +1013,7 @@ public class ChatAreaPane extends StackPane {
                     : Long.MAX_VALUE;
 
             boolean startsNewGroup = previous == null || !Objects.equals(previous.from, msg.from) || gapMs >= 300_000L;
-            if (!showedDayBreak && gapMs >= 1_800_000L) {
+            if (!showedDayBreak && gapMs >= 600_000L) {
                 String gapPill = ("Hôm nay".equals(day) || "Hôm qua".equals(day))
                         ? Models.formatTimeOnly(msg.timestamp) + " " + day
                         : Models.formatTimeOnly(msg.timestamp) + " " + Models.formatDateShort(msg.timestamp);
@@ -1044,7 +1096,7 @@ public class ChatAreaPane extends StackPane {
         }
 
         boolean startsNewGroup = prevIsSys || showedDayBreak || !Objects.equals(prevMsg.from, msg.from) || gapMs >= 300_000L;
-        if (!curIsSys && !showedDayBreak && gapMs >= 1_800_000L) {
+        if (!curIsSys && !showedDayBreak && gapMs >= 600_000L) {
             String gapPill = ("Hôm nay".equals(curDay) || "Hôm qua".equals(curDay))
                     ? Models.formatTimeOnly(msg.timestamp) + " " + curDay
                     : Models.formatTimeOnly(msg.timestamp) + " " + Models.formatDateShort(msg.timestamp);
@@ -1895,6 +1947,7 @@ public class ChatAreaPane extends StackPane {
     }
 
     public void shutdown() {
+        richCaretBlink.stop();
         voiceRecorder.cancel();
         bubbleFactory.stopAllActiveMedia();
     }

@@ -872,7 +872,7 @@
     -fx-focus-color: transparent;
     -fx-faint-focus-color: transparent;
     -fx-padding: 0;
-    -fx-font-family: "Segoe UI", "Inter", "Segoe UI Emoji", "Segoe UI Symbol", sans-serif;
+    -fx-font-family: "Segoe UI", "Inter", sans-serif;
     -fx-font-size: 14px;
     -fx-text-fill: #191B24;
     -fx-prompt-text-fill: #5A5E6E;
@@ -883,6 +883,15 @@
     -fx-background-color: transparent;
     -fx-background-insets: 0;
     -fx-border-width: 0;
+}
+.composer-textarea-hidden-text,
+.composer-textarea-hidden-text:focused {
+    -fx-text-fill: transparent;
+    -fx-highlight-fill: rgba(0, 104, 255, 0.18);
+    -fx-highlight-text-fill: transparent;
+}
+.composer-textarea-hidden-text .caret-path {
+    -fx-stroke: transparent;
 }
 .composer-send-btn {
     -fx-background-color: #0052CC;
