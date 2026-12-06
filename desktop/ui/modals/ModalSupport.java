@@ -68,10 +68,10 @@ public class ModalSupport {
         hdr.setAlignment(Pos.CENTER_LEFT);
         if (leftHeaderBtn != null) hdr.getChildren().add(leftHeaderBtn);
         Label titleLbl = new Label(title);
-        titleLbl.setStyle("-fx-font-size: 16px; -fx-font-weight: 800; -fx-text-fill: #081c36;");
+        titleLbl.setStyle("-fx-font-size: 16px; -fx-font-weight: 700; -fx-text-fill: #191B24;");
         HBox.setHgrow(titleLbl, Priority.ALWAYS);
         Button closeBtn = new Button("×");
-        closeBtn.setStyle("-fx-background-color: transparent; -fx-font-size: 22px; -fx-text-fill: #65676b; -fx-cursor: hand; -fx-padding: 0 6px;");
+        closeBtn.setStyle("-fx-background-color: transparent; -fx-font-size: 22px; -fx-text-fill: #5A5E6E; -fx-cursor: hand; -fx-padding: 0 6px;");
         closeBtn.setOnAction(e -> closeLayer(backdrop));
         hdr.getChildren().addAll(titleLbl, closeBtn);
 
@@ -85,7 +85,7 @@ public class ModalSupport {
             HBox footer = new HBox(10);
             footer.setAlignment(Pos.CENTER_RIGHT);
             footer.setPadding(new Insets(12, 20, 16, 20));
-            footer.setStyle("-fx-border-color: #edf0f4; -fx-border-width: 1px 0 0 0;");
+            footer.setStyle("-fx-border-color: #D6DBE1; -fx-border-width: 1px 0 0 0;");
             if (footerContent instanceof Pane p) {
                 footer.getChildren().addAll(p.getChildren());
             } else {

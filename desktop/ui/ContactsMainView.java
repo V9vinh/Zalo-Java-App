@@ -26,7 +26,7 @@ import java.util.*;
  * - Lời mời kết bạn
  */
 public class ContactsMainView extends VBox {
-    private static final List<String> FRIEND_CATEGORIES = List.of("Khách hàng", "Gia đình", "Công việc", "Bạn bè");
+    public static final List<String> FRIEND_CATEGORIES = List.of("Khách hàng", "Gia đình", "Công việc", "Bạn bè");
 
     private final AppState state;
     private final ZChatNetworkClient net;
@@ -68,12 +68,12 @@ public class ContactsMainView extends VBox {
 
         HBox hdr = new HBox(12);
         hdr.setAlignment(Pos.CENTER_LEFT);
-        hdr.setMinHeight(62);
-        hdr.setMaxHeight(62);
+        hdr.setMinHeight(68);
+        hdr.setMaxHeight(68);
         hdr.setPadding(new Insets(0, 20, 0, 20));
-        hdr.setStyle("-fx-background-color: #ffffff; -fx-border-color: #dfe3e9; -fx-border-width: 0 0 1px 0;");
+        hdr.setStyle("-fx-background-color: #FFFFFF; -fx-border-color: #D6DBE1; -fx-border-width: 0 0 1px 0;");
 
-        headerTitle.setStyle("-fx-font-size: 16px; -fx-font-weight: 700; -fx-text-fill: #081c36;");
+        headerTitle.setStyle("-fx-font-size: 16px; -fx-font-weight: 700; -fx-text-fill: #191B24;");
         hdr.getChildren().addAll(headerIconWrap, headerTitle);
 
         body.setPadding(new Insets(16, 20, 28, 20));
@@ -81,27 +81,31 @@ public class ContactsMainView extends VBox {
         scrollPane.setContent(body);
         scrollPane.setFitToWidth(true);
         scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scrollPane.setStyle("-fx-background-color: #f3f5f8; -fx-background: #f3f5f8;");
+        scrollPane.setStyle("-fx-background-color: #F4F5F7; -fx-background: #F4F5F7;");
         VBox.setVgrow(scrollPane, Priority.ALWAYS);
 
         getChildren().addAll(hdr, scrollPane);
+    }
+
+    public void setCompact(boolean compact) {
+        body.setPadding(compact ? new Insets(12, 12, 20, 12) : new Insets(16, 20, 28, 20));
     }
 
     public void render() {
         String sub = state.contactsSubView == null ? "friends" : state.contactsSubView;
         switch (sub) {
             case "groups" -> {
-                headerIconWrap.getChildren().setAll(ZaloIcons.strokeIcon(ZaloIcons.P_USERS, 20, Color.web("#081c36"), 1.9));
+                headerIconWrap.getChildren().setAll(ZaloIcons.strokeIcon(ZaloIcons.P_USERS, 20, Color.web("#191B24"), 1.9));
                 headerTitle.setText("Danh sách nhóm và cộng đồng");
                 renderGroups();
             }
             case "requests" -> {
-                headerIconWrap.getChildren().setAll(ZaloIcons.strokeIcon(ZaloIcons.P_USER_PLUS, 20, Color.web("#081c36"), 1.9));
+                headerIconWrap.getChildren().setAll(ZaloIcons.strokeIcon(ZaloIcons.P_USER_PLUS, 20, Color.web("#191B24"), 1.9));
                 headerTitle.setText("Lời mời kết bạn");
                 renderRequests();
             }
             default -> {
-                headerIconWrap.getChildren().setAll(ZaloIcons.strokeIcon(ZaloIcons.P_USER, 20, Color.web("#081c36"), 1.9));
+                headerIconWrap.getChildren().setAll(ZaloIcons.strokeIcon(ZaloIcons.P_USER, 20, Color.web("#191B24"), 1.9));
                 headerTitle.setText("Danh sách bạn bè");
                 renderFriends();
             }
@@ -111,7 +115,7 @@ public class ContactsMainView extends VBox {
     private void renderFriends() {
         body.getChildren().clear();
         Label countLbl = new Label("Bạn bè (" + state.friends.size() + ")");
-        countLbl.setStyle("-fx-font-size: 14px; -fx-font-weight: 700; -fx-text-fill: #081c36;");
+        countLbl.setStyle("-fx-font-size: 14px; -fx-font-weight: 700; -fx-text-fill: #191B24;");
 
         VBox card = new VBox();
         card.getStyleClass().add("contacts-card");
@@ -513,12 +517,14 @@ public class ContactsMainView extends VBox {
 
         HBox searchWrap = new HBox(7);
         searchWrap.setAlignment(Pos.CENTER_LEFT);
-        searchWrap.setStyle("-fx-background-color: #ffffff; -fx-border-color: #d9dee6; -fx-border-radius: 6px; -fx-background-radius: 6px; -fx-padding: 0 11px; -fx-min-height: 34px; -fx-max-height: 34px;");
+        searchWrap.setMinWidth(110);
+        searchWrap.setStyle("-fx-background-color: #FFFFFF; -fx-border-color: #D6DBE1; -fx-border-radius: 6px; -fx-background-radius: 6px; -fx-padding: 0 11px; -fx-min-height: 34px; -fx-max-height: 34px;");
         HBox.setHgrow(searchWrap, Priority.ALWAYS);
 
         TextField tf = new TextField(state.contactsSearch);
         tf.setPromptText(placeholder);
         tf.getStyleClass().add("search-field-input");
+        tf.setMinWidth(60);
         HBox.setHgrow(tf, Priority.ALWAYS);
         tf.textProperty().addListener((o, a, b) -> {
             state.contactsSearch = b;
@@ -529,7 +535,7 @@ public class ContactsMainView extends VBox {
         Button sortBtn = buildFilterDropdownButton(
                 "M7 4v16 M3 8l4-4 4 4 M17 20V4 M13 16l4 4 4-4",
                 "za".equals(state.contactsSort) ? "Tên (Z-A)" : "Tên (A-Z)",
-                195);
+                148);
         sortBtn.setOnAction(e -> showDropdownChoices(
                 sortBtn,
                 List.of("Tên (A-Z)", "Tên (Z-A)"),
@@ -543,7 +549,7 @@ public class ContactsMainView extends VBox {
         Button filterBtn = buildFilterDropdownButton(
                 "M22 3H2l8 9.46V19l4 2v-8.54L22 3z",
                 contactsFilter,
-                195);
+                148);
         List<String> filterOptions = new ArrayList<>();
         filterOptions.add("Tất cả");
         filterOptions.add("Trực tuyến");

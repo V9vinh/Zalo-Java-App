@@ -12,7 +12,9 @@ import java.net.http.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.security.KeyStore;
+import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
+import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
@@ -95,16 +97,85 @@ public class ZChatNetworkClient {
         try (InputStream in = Files.newInputStream(certPath)) {
             CertificateFactory cf = CertificateFactory.getInstance("X.509");
             java.security.cert.Certificate cert = cf.generateCertificate(in);
+            final byte[] pinnedEncoded = cert.getEncoded();
 
             KeyStore trustStore = KeyStore.getInstance("PKCS12");
             trustStore.load(null, null);
             trustStore.setCertificateEntry("zchat-server", cert);
 
-            // Gộp cả default CAs nếu cần và server.crt
             TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
             tmf.init(trustStore);
+
+            X509ExtendedTrustManager rawTm = null;
+            for (TrustManager tm : tmf.getTrustManagers()) {
+                if (tm instanceof X509ExtendedTrustManager ext) {
+                    rawTm = ext;
+                    break;
+                }
+            }
+            if (rawTm == null) {
+                SSLContext fallbackCtx = SSLContext.getInstance("TLS");
+                fallbackCtx.init(null, tmf.getTrustManagers(), null);
+                return fallbackCtx;
+            }
+            final X509ExtendedTrustManager delegate = rawTm;
+            TrustManager[] radminAwareManagers = new TrustManager[] {
+                new X509ExtendedTrustManager() {
+                    @Override
+                    public void checkClientTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+                        delegate.checkClientTrusted(chain, authType);
+                    }
+                    @Override
+                    public void checkServerTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+                        delegate.checkServerTrusted(chain, authType);
+                    }
+                    @Override
+                    public X509Certificate[] getAcceptedIssuers() {
+                        return delegate.getAcceptedIssuers();
+                    }
+                    @Override
+                    public void checkClientTrusted(X509Certificate[] chain, String authType, Socket socket) throws CertificateException {
+                        delegate.checkClientTrusted(chain, authType, socket);
+                    }
+                    @Override
+                    public void checkServerTrusted(X509Certificate[] chain, String authType, Socket socket) throws CertificateException {
+                        String peer = socket != null && socket.getInetAddress() != null
+                                ? socket.getInetAddress().getHostAddress() : "";
+                        if (RadminNetworkHelper.isLanOrVpnHost(peer) && matchesPinnedOrTrusted(chain, authType)) {
+                            return;
+                        }
+                        delegate.checkServerTrusted(chain, authType, socket);
+                    }
+                    @Override
+                    public void checkClientTrusted(X509Certificate[] chain, String authType, SSLEngine engine) throws CertificateException {
+                        delegate.checkClientTrusted(chain, authType, engine);
+                    }
+                    @Override
+                    public void checkServerTrusted(X509Certificate[] chain, String authType, SSLEngine engine) throws CertificateException {
+                        String peer = engine != null ? engine.getPeerHost() : "";
+                        if (RadminNetworkHelper.isLanOrVpnHost(peer) && matchesPinnedOrTrusted(chain, authType)) {
+                            return;
+                        }
+                        delegate.checkServerTrusted(chain, authType, engine);
+                    }
+                    private boolean matchesPinnedOrTrusted(X509Certificate[] chain, String authType) {
+                        if (chain == null || chain.length == 0) return false;
+                        try {
+                            if (Arrays.equals(chain[0].getEncoded(), pinnedEncoded)) {
+                                chain[0].checkValidity();
+                                return true;
+                            }
+                            delegate.checkServerTrusted(chain, authType);
+                            return true;
+                        } catch (Exception ignored) {
+                            return false;
+                        }
+                    }
+                }
+            };
+
             SSLContext ctx = SSLContext.getInstance("TLS");
-            ctx.init(null, tmf.getTrustManagers(), null);
+            ctx.init(null, radminAwareManagers, null);
             return ctx;
         } catch (Exception e) {
             System.err.println("[Net] Không thể nạp chứng chỉ server.crt: " + e.getMessage());
@@ -181,8 +252,9 @@ public class ZChatNetworkClient {
 
             @Override
             public CompletionStage<?> onClose(WebSocket ws, int statusCode, String reason) {
-                if (webSocket == ws) webSocket = null;
-                if (!intentionalClose && onCloseCallback != null) {
+                boolean wasCurrent = (webSocket == ws);
+                if (wasCurrent) webSocket = null;
+                if (wasCurrent && !intentionalClose && onCloseCallback != null) {
                     Platform.runLater(() -> onCloseCallback.accept(reason));
                 }
                 return null;
@@ -190,8 +262,9 @@ public class ZChatNetworkClient {
 
             @Override
             public void onError(WebSocket ws, Throwable error) {
-                if (webSocket == ws) webSocket = null;
-                if (!intentionalClose && onCloseCallback != null) {
+                boolean wasCurrent = (webSocket == ws);
+                if (wasCurrent) webSocket = null;
+                if (wasCurrent && !intentionalClose && onCloseCallback != null) {
                     Platform.runLater(() -> onCloseCallback.accept(error != null ? error.getMessage() : "WebSocket error"));
                 }
             }
@@ -365,7 +438,18 @@ public class ZChatNetworkClient {
 
     public String resolveFileUrl(String fileIdOrUrl) {
         if (fileIdOrUrl == null || fileIdOrUrl.isBlank()) return "";
-        if (fileIdOrUrl.startsWith("http://") || fileIdOrUrl.startsWith("https://")) return fileIdOrUrl;
+        if (fileIdOrUrl.startsWith("http://") || fileIdOrUrl.startsWith("https://")) {
+            try {
+                URI u = URI.create(fileIdOrUrl);
+                String uHost = u.getHost();
+                if (uHost != null && LocalServerHost.isLocalHost(uHost) && !LocalServerHost.isLocalHost(this.host)) {
+                    String pathAndQuery = (u.getRawPath() != null ? u.getRawPath() : "")
+                            + (u.getRawQuery() != null ? "?" + u.getRawQuery() : "");
+                    return getHttpBaseUrl() + pathAndQuery;
+                }
+            } catch (Exception ignored) { }
+            return fileIdOrUrl;
+        }
         if (fileIdOrUrl.startsWith("/")) return getHttpBaseUrl() + fileIdOrUrl;
         return getHttpBaseUrl() + "/api/files/" + URLEncoder.encode(fileIdOrUrl, StandardCharsets.UTF_8);
     }

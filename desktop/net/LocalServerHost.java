@@ -30,17 +30,17 @@ public class LocalServerHost {
     }
 
     public synchronized boolean ensureLocalServerRunningIfNeeded(String host, int port) {
-        if (isPortOpen(host, port, 300)) {
+        if (isPortOpen("127.0.0.1", port, 300) || isPortOpen(host, port, 300)) {
             return true;
         }
-        if (!isLocalHost(host)) {
+        if (!RadminNetworkHelper.isOwnLocalIp(host)) {
             return false;
         }
         if (runtime != null && runtime.isActive()) {
             return true;
         }
         try {
-            System.out.println("[Desktop] Đang khởi động ZChat Pure Java + SQLite Server trên cổng " + port + "...");
+            System.out.println("[Desktop] Đang khởi động ZChat Pure Java + SQLite Server trên cổng " + port + " (0.0.0.0)...");
             this.runtime = WebProgram.startEmbedded(port);
             this.startedByUs = true;
             return isPortOpen("127.0.0.1", port, 1200);
@@ -55,6 +55,7 @@ public class LocalServerHost {
     }
 
     public synchronized void shutdown() {
+        startedByUs = false;
         if (runtime != null) {
             try { runtime.shutdown(); } catch (Exception ignored) { }
             runtime = null;

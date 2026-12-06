@@ -77,31 +77,35 @@ public class RightInfoPanel extends VBox {
         this.actions = actions;
 
         getStyleClass().add("right-panel");
+        setPanelWidth(320);
 
-        HBox hdr = new HBox(8);
+        StackPane hdr = new StackPane();
         hdr.getStyleClass().add("rp-header");
-        hdr.setAlignment(Pos.CENTER_LEFT);
 
         backBtn.setMinSize(28, 28);
         backBtn.setPrefSize(28, 28);
         backBtn.setStyle("-fx-background-color: transparent; -fx-background-radius: 6px; -fx-cursor: hand;");
-        backBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_CHEVRON_LEFT, 18, Color.web("#081c36"), 2.2));
+        backBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_CHEVRON_LEFT, 18, Color.web("#191B24"), 2.2));
         backBtn.setTooltip(new Tooltip("Quay lại"));
         backBtn.setOnAction(e -> actions.onBackToInfo());
+        backBtn.setVisible(false);
+        backBtn.setManaged(false);
+        StackPane.setAlignment(backBtn, Pos.CENTER_LEFT);
 
-        titleLbl.setStyle("-fx-font-size: 15px; -fx-font-weight: 700; -fx-text-fill: #1c293c;");
+        titleLbl.setStyle("-fx-font-size: 16px; -fx-font-weight: 700; -fx-text-fill: #191B24;");
         titleLbl.setAlignment(Pos.CENTER);
-        titleLbl.setMaxWidth(Double.MAX_VALUE);
-        HBox.setHgrow(titleLbl, Priority.ALWAYS);
+        StackPane.setAlignment(titleLbl, Pos.CENTER);
 
         Button closeBtn = new Button("×");
-        closeBtn.setStyle("-fx-background-color: transparent; -fx-font-size: 22px; -fx-text-fill: #65676b; -fx-cursor: hand; -fx-padding: 0 4px;");
+        closeBtn.setStyle("-fx-background-color: transparent; -fx-font-size: 20px; -fx-text-fill: #5A5E6E; -fx-cursor: hand; -fx-padding: 0 4px;");
         closeBtn.setOnAction(e -> actions.onClose());
-        hdr.getChildren().addAll(backBtn, titleLbl, closeBtn);
+        StackPane.setAlignment(closeBtn, Pos.CENTER_RIGHT);
+
+        hdr.getChildren().addAll(titleLbl, backBtn, closeBtn);
 
         summaryBox.setAlignment(Pos.CENTER);
         summaryBox.setPadding(new Insets(16, 14, 14, 14));
-        summaryBox.setStyle("-fx-border-color: #eef0f4; -fx-border-width: 0 0 6px 0;");
+        summaryBox.setStyle("-fx-border-color: #F4F5F7; -fx-border-width: 0 0 8px 0;");
 
         contentBox.setFillWidth(true);
         contentScroll.setContent(contentBox);
@@ -110,6 +114,12 @@ public class RightInfoPanel extends VBox {
         VBox.setVgrow(contentScroll, Priority.ALWAYS);
 
         getChildren().addAll(hdr, summaryBox, contentScroll);
+    }
+
+    public void setPanelWidth(double width) {
+        setMinWidth(width);
+        setPrefWidth(width);
+        setMaxWidth(width);
     }
 
     public void render() {
@@ -148,26 +158,38 @@ public class RightInfoPanel extends VBox {
     private void renderSummary(Conversation conv) {
         summaryBox.getChildren().clear();
         boolean isGroup = "group".equals(conv.type);
+        boolean isMyDocs = !isGroup && ("My Documents".equalsIgnoreCase(conv.name) || Objects.equals(state.username, conv.name));
         String gid = isGroup ? conv.id.replace("group:", "") : "";
         GroupInfo g = isGroup ? state.groups.get(gid) : null;
         boolean isOwner = isGroup && g != null && Objects.equals(g.createdBy, state.username);
         boolean allowEdit = !isGroup || isOwner || (g != null && g.getSetting("allowEditInfo", true));
 
-        Node av = isGroup ? ZaloIcons.createGroupAvatar(g, 60, net)
-                : ZaloIcons.createUserAvatar(conv.name, 60, state, net, false, false);
+        Node av;
+        if (isGroup) {
+            av = ZaloIcons.createGroupAvatar(g, 56, net);
+        } else if (isMyDocs) {
+            StackPane docAva = new StackPane(ZaloIcons.fillIcon(ZaloIcons.P_FOLDER, 26, Color.WHITE));
+            docAva.setMinSize(56, 56);
+            docAva.setPrefSize(56, 56);
+            docAva.setMaxSize(56, 56);
+            docAva.setStyle("-fx-background-color: #0068FF; -fx-background-radius: 9999px;");
+            av = docAva;
+        } else {
+            av = ZaloIcons.createUserAvatar(conv.name, 56, state, net, false, false);
+        }
 
         HBox nameRow = new HBox(6);
         nameRow.setAlignment(Pos.CENTER);
         Label nameLbl = new Label(Objects.toString(conv.name, ""));
-        nameLbl.setStyle("-fx-font-size: 15px; -fx-font-weight: 700; -fx-text-fill: #081c36;");
+        nameLbl.setStyle("-fx-font-size: 15px; -fx-font-weight: 700; -fx-text-fill: #191B24;");
         nameLbl.setWrapText(true);
         nameRow.getChildren().add(nameLbl);
         if (isGroup && allowEdit) {
             Button editBtn = new Button();
             editBtn.setMinSize(24, 24);
             editBtn.setMaxSize(24, 24);
-            editBtn.setStyle("-fx-background-color: #f1f3f6; -fx-background-radius: 999px; -fx-cursor: hand;");
-            editBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_EDIT, 13, Color.web("#52627a"), 2.0));
+            editBtn.setStyle("-fx-background-color: #EAEDF0; -fx-background-radius: 999px; -fx-cursor: hand;");
+            editBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_EDIT, 13, Color.web("#5A5E6E"), 2.0));
             editBtn.setTooltip(new Tooltip("Đổi tên & ảnh đại diện nhóm"));
             editBtn.setOnAction(e -> actions.onOpenGroupEditInfo());
             nameRow.getChildren().add(editBtn);
@@ -175,9 +197,16 @@ public class RightInfoPanel extends VBox {
 
         summaryBox.getChildren().addAll(av, nameRow);
         if (!isGroup) {
-            Label sub = new Label("Trò chuyện riêng");
-            sub.setStyle("-fx-font-size: 12px; -fx-text-fill: #758398;");
+            Label sub = new Label(isMyDocs
+                    ? "Lưu trữ và truy cập nhanh những nội dung quan trọng của bạn ngay trên ZChat"
+                    : "Trò chuyện riêng");
+            sub.setWrapText(true);
+            sub.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+            sub.setStyle("-fx-font-size: 12px; -fx-text-fill: #5A5E6E;");
             summaryBox.getChildren().add(sub);
+        }
+        if (isMyDocs) {
+            return;
         }
 
         boolean muted = state.mutedConversations.contains(conv.id);
@@ -190,7 +219,7 @@ public class RightInfoPanel extends VBox {
         qaRow.getChildren().add(qaBtn(muted ? ZaloIcons.P_BELL : ZaloIcons.P_BELL_OFF,
                 muted ? "Bật thông báo" : "Tắt thông báo", muted, () -> actions.onToggleMute(!muted)));
         qaRow.getChildren().add(qaBtn(ZaloIcons.P_PIN,
-                pinned ? "Bỏ ghim hội thoại" : "Ghim hội thoại", pinned, () -> actions.onTogglePinConversation(conv.id)));
+                pinned ? "Bỏ ghim" : "Ghim hội thoại", pinned, () -> actions.onTogglePinConversation(conv.id)));
 
         if (isGroup) {
             // [CHAT - Group] Kiểm tra quyền phê duyệt thành viên mới trước khi hiện nút thêm thành viên
@@ -200,7 +229,7 @@ public class RightInfoPanel extends VBox {
             }
             qaRow.getChildren().add(qaBtn(ZaloIcons.P_SETTINGS, "Quản lý nhóm", false, actions::onOpenManageView));
         } else {
-            qaRow.getChildren().add(qaBtn(ZaloIcons.P_USERS, "Tạo nhóm trò chuyện", false, actions::onOpenCreateGroup));
+            qaRow.getChildren().add(qaBtn(ZaloIcons.P_USERS, "Tạo nhóm", false, actions::onOpenCreateGroup));
         }
         summaryBox.getChildren().add(qaRow);
     }
@@ -211,11 +240,13 @@ public class RightInfoPanel extends VBox {
         box.setPrefWidth(72);
         box.setStyle("-fx-cursor: hand;");
         StackPane circle = new StackPane(ZaloIcons.strokeIcon(iconPath, 17,
-                active ? Color.web("#0068ff") : Color.web("#081c36"), 2.0));
+                active ? Color.web("#0052CC") : Color.web("#191B24"), 2.0));
         circle.getStyleClass().add(active ? "rp-qa-circle-active" : "rp-qa-circle");
         Label lbl = new Label(label);
         lbl.setWrapText(true);
-        lbl.setStyle("-fx-font-size: 11px; -fx-text-fill: #4a586e; -fx-text-alignment: center; -fx-alignment: center;");
+        lbl.setMinHeight(Region.USE_PREF_SIZE);
+        lbl.setMaxWidth(Double.MAX_VALUE);
+        lbl.setStyle("-fx-font-size: 11px; -fx-text-fill: #5A5E6E; -fx-text-alignment: center; -fx-alignment: center;");
         box.getChildren().addAll(circle, lbl);
         box.setOnMouseClicked(e -> onClick.run());
         return box;
@@ -251,22 +282,31 @@ public class RightInfoPanel extends VBox {
             mediaBody.getChildren().add(emptyInline("Chưa có Ảnh/Video được chia sẻ trong hội thoại này"));
         } else {
             boolean showAll = Boolean.TRUE.equals(state.rpShowAll.get("media"));
-            List<MessageItem> visible = showAll ? mediaList : mediaList.subList(0, Math.min(6, mediaList.size()));
+            List<MessageItem> visible = showAll ? mediaList : mediaList.subList(0, Math.min(8, mediaList.size()));
             GridPane grid = new GridPane();
-            grid.setHgap(5);
-            grid.setVgap(5);
+            grid.setHgap(6);
+            grid.setVgap(6);
             int col = 0, row = 0;
             for (MessageItem m : visible) {
                 StackPane tile = buildMediaTile(m);
+                tile.setMinSize(66, 66);
+                tile.setPrefSize(66, 66);
+                tile.setMaxSize(66, 66);
+                for (Node child : tile.getChildren()) {
+                    if (child instanceof ImageView iv) {
+                        iv.setFitWidth(66);
+                        iv.setFitHeight(66);
+                    }
+                }
                 grid.add(tile, col, row);
                 col++;
-                if (col >= 3) {
+                if (col >= 4) {
                     col = 0;
                     row++;
                 }
             }
             mediaBody.getChildren().add(grid);
-            if (mediaList.size() > 6) {
+            if (mediaList.size() > 8) {
                 mediaBody.getChildren().add(viewAllBtn(showAll ? "Thu gọn" : "Xem tất cả (" + mediaList.size() + ")", "media"));
             }
         }
@@ -359,28 +399,28 @@ public class RightInfoPanel extends VBox {
 
     private StackPane buildMediaTile(MessageItem m) {
         StackPane tile = new StackPane();
-        tile.setMinSize(96, 96);
-        tile.setPrefSize(96, 96);
-        tile.setMaxSize(96, 96);
-        tile.setStyle("-fx-background-color: #0f172a; -fx-background-radius: 8px; -fx-cursor: hand;");
+        tile.setMinSize(66, 66);
+        tile.setPrefSize(66, 66);
+        tile.setMaxSize(66, 66);
+        tile.setStyle("-fx-background-color: #0f172a; -fx-background-radius: 6px; -fx-cursor: hand;");
 
         boolean isVideo = Models.isVideoMsg(m);
         String url = net.resolveFileUrl(m.fileId);
 
         if (isVideo) {
-            StackPane badge = new StackPane(ZaloIcons.fillIcon(ZaloIcons.P_PLAY_FILL, 15, Color.WHITE));
-            badge.setMinSize(34, 34);
-            badge.setMaxSize(34, 34);
+            StackPane badge = new StackPane(ZaloIcons.fillIcon(ZaloIcons.P_PLAY_FILL, 14, Color.WHITE));
+            badge.setMinSize(28, 28);
+            badge.setMaxSize(28, 28);
             badge.setStyle("-fx-background-color: rgba(0,0,0,0.62); -fx-background-radius: 999px; -fx-border-color: rgba(255,255,255,0.85); -fx-border-width: 1.5px; -fx-border-radius: 999px;");
             Image cached = m.fileId != null ? videoThumbCache.get(m.fileId) : null;
             if (cached != null) {
                 ImageView iv = new ImageView(cached);
-                iv.setFitWidth(96);
-                iv.setFitHeight(96);
+                iv.setFitWidth(66);
+                iv.setFitHeight(66);
                 iv.setPreserveRatio(false);
-                Rectangle clip = new Rectangle(96, 96);
-                clip.setArcWidth(14);
-                clip.setArcHeight(14);
+                Rectangle clip = new Rectangle(66, 66);
+                clip.setArcWidth(10);
+                clip.setArcHeight(10);
                 iv.setClip(clip);
                 tile.getChildren().setAll(iv, badge);
             } else {
@@ -395,12 +435,12 @@ public class RightInfoPanel extends VBox {
                                 videoThumbCache.put(m.fileId, img);
                                 javafx.application.Platform.runLater(() -> {
                                     ImageView iv = new ImageView(img);
-                                    iv.setFitWidth(96);
-                                    iv.setFitHeight(96);
+                                    iv.setFitWidth(66);
+                                    iv.setFitHeight(66);
                                     iv.setPreserveRatio(false);
-                                    Rectangle clip = new Rectangle(96, 96);
-                                    clip.setArcWidth(14);
-                                    clip.setArcHeight(14);
+                                    Rectangle clip = new Rectangle(66, 66);
+                                    clip.setArcWidth(10);
+                                    clip.setArcHeight(10);
                                     iv.setClip(clip);
                                     tile.getChildren().setAll(iv, badge);
                                 });
@@ -409,22 +449,22 @@ public class RightInfoPanel extends VBox {
             }
             tile.setOnMouseClicked(e -> actions.onOpenVideoViewer(url, Objects.toString(m.filename, "video.mp4")));
         } else {
-            tile.getChildren().add(ZaloIcons.strokeIcon(ZaloIcons.P_IMAGE, 24, Color.web("#94a3b8"), 1.8));
+            tile.getChildren().add(ZaloIcons.strokeIcon(ZaloIcons.P_IMAGE, 20, Color.web("#94a3b8"), 1.8));
             net.loadImage(m.fileId).thenAccept(img -> javafx.application.Platform.runLater(() -> {
                 if (img != null && !img.isError()) {
                     ImageView iv = new ImageView(img);
-                    iv.setFitWidth(96);
-                    iv.setFitHeight(96);
+                    iv.setFitWidth(66);
+                    iv.setFitHeight(66);
                     iv.setPreserveRatio(false);
-                    Rectangle clip = new Rectangle(96, 96);
-                    clip.setArcWidth(14);
-                    clip.setArcHeight(14);
+                    Rectangle clip = new Rectangle(66, 66);
+                    clip.setArcWidth(10);
+                    clip.setArcHeight(10);
                     iv.setClip(clip);
                     tile.getChildren().setAll(iv);
                 } else {
                     String ext = Models.getExtension(m.filename).toUpperCase(Locale.ROOT);
                     Label fallbackLbl = new Label(ext.isEmpty() ? "IMG" : ext);
-                    fallbackLbl.setStyle("-fx-text-fill: #e2e8f0; -fx-font-size: 12px; -fx-font-weight: 700;");
+                    fallbackLbl.setStyle("-fx-text-fill: #e2e8f0; -fx-font-size: 11px; -fx-font-weight: 700;");
                     tile.getChildren().setAll(fallbackLbl);
                 }
             }));
@@ -493,7 +533,7 @@ public class RightInfoPanel extends VBox {
     private Button viewAllBtn(String text, String key) {
         Button btn = new Button(text);
         btn.setMaxWidth(Double.MAX_VALUE);
-        btn.setStyle("-fx-background-color: #eaedf0; -fx-text-fill: #081c36; -fx-font-size: 13px; -fx-font-weight: 600; -fx-background-radius: 6px; -fx-padding: 7px; -fx-cursor: hand;");
+        btn.setStyle("-fx-background-color: #EAEDF0; -fx-text-fill: #191B24; -fx-font-size: 13px; -fx-font-weight: 600; -fx-background-radius: 6px; -fx-padding: 7px; -fx-cursor: hand;");
         btn.setOnAction(e -> {
             state.rpShowAll.put(key, !Boolean.TRUE.equals(state.rpShowAll.get(key)));
             render();
@@ -508,18 +548,18 @@ public class RightInfoPanel extends VBox {
         boolean collapsed = state.rpCollapsed.contains(key);
         HBox hdr = new HBox();
         hdr.setAlignment(Pos.CENTER_LEFT);
-        hdr.setPadding(new Insets(12, 16, 12, 16));
-        hdr.setStyle("-fx-background-color: #ffffff; -fx-cursor: hand;");
+        hdr.setPadding(new Insets(12, 16, 10, 16));
+        hdr.setStyle("-fx-background-color: #FFFFFF; -fx-cursor: hand;");
 
         Label lbl = new Label(title);
-        lbl.setStyle("-fx-font-size: 14px; -fx-font-weight: 700; -fx-text-fill: #081c36;");
+        lbl.setStyle("-fx-font-size: 14px; -fx-font-weight: 700; -fx-text-fill: #191B24;");
         Region sp = new Region();
         HBox.setHgrow(sp, Priority.ALWAYS);
         Node chev = ZaloIcons.strokeIcon(collapsed ? ZaloIcons.P_CHEVRON_RIGHT : ZaloIcons.P_CHEVRON_DOWN,
-                16, Color.web("#758398"), 2.2);
+                16, Color.web("#5A5E6E"), 2.0);
         hdr.getChildren().addAll(lbl, sp, chev);
 
-        bodyNode.setPadding(new Insets(0, 16, 14, 16));
+        bodyNode.setPadding(new Insets(0, 16, 12, 16));
         bodyNode.setVisible(!collapsed);
         bodyNode.setManaged(!collapsed);
 
@@ -535,11 +575,11 @@ public class RightInfoPanel extends VBox {
 
     private Button optRow(String iconPath, String label, boolean danger, Runnable onClick) {
         HBox row = new HBox(10,
-                ZaloIcons.strokeIcon(iconPath, 17, danger ? Color.web("#d93025") : Color.web("#081c36"), 1.9),
+                ZaloIcons.strokeIcon(iconPath, 17, danger ? Color.web("#BA1A1A") : Color.web("#5A5E6E"), 1.9),
                 new Label(label));
         row.setAlignment(Pos.CENTER_LEFT);
         if (row.getChildren().get(1) instanceof Label l) {
-            l.setStyle("-fx-font-size: 13.5px; -fx-text-fill: " + (danger ? "#d93025;" : "#081c36;"));
+            l.setStyle("-fx-font-size: 13.5px; -fx-text-fill: " + (danger ? "#BA1A1A;" : "#191B24;"));
         }
         Button b = new Button();
         b.setGraphic(row);
@@ -760,7 +800,7 @@ public class RightInfoPanel extends VBox {
         l.setWrapText(true);
         l.setMaxWidth(Double.MAX_VALUE);
         l.setAlignment(Pos.CENTER);
-        l.setStyle("-fx-font-size: 12.5px; -fx-text-fill: #7589a3; -fx-text-alignment: center; -fx-padding: 12px 6px;");
+        l.setStyle("-fx-font-size: 12.5px; -fx-text-fill: #5A5E6E; -fx-text-alignment: center; -fx-padding: 4px 6px 6px 6px;");
         return l;
     }
 

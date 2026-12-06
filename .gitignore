@@ -1,4 +1,5 @@
 target/
+dist/
 server/certificates/*.p12
 server/certificates/*.jks
 server/certificates/*.key

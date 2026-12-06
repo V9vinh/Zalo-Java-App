@@ -199,50 +199,7 @@ public class PureJavaServer {
                 return fileController.download(fid, inline, req.headers.get("range"));
             }
         }
-        if ("GET".equals(method) || "HEAD".equals(method)) {
-            return serveStatic(path);
-        }
         return FileController.HttpResult.json(404, Map.of("error", "Not Found"));
-    }
-
-    private FileController.HttpResult serveStatic(String rawPath) {
-        String clean = (rawPath == null || rawPath.isBlank() || "/".equals(rawPath)) ? "/index.html" : rawPath;
-        if (clean.startsWith("/")) clean = clean.substring(1);
-        if (clean.contains("..")) return FileController.HttpResult.status(403);
-
-        byte[] data = null;
-        Path diskRoot = Path.of("static").toAbsolutePath().normalize();
-        Path diskTarget = diskRoot.resolve(clean).normalize();
-        if (diskTarget.startsWith(diskRoot) && Files.isRegularFile(diskTarget)) {
-            try {
-                data = Files.readAllBytes(diskTarget);
-            } catch (IOException ignored) {
-            }
-        }
-        if (data == null) {
-            try (InputStream res = PureJavaServer.class.getResourceAsStream("/static/" + clean)) {
-                if (res != null) data = res.readAllBytes();
-            } catch (IOException ignored) {
-            }
-        }
-        if (data == null) {
-            return FileController.HttpResult.status(404);
-        }
-        return FileController.HttpResult.ok(data, guessStaticMime(clean));
-    }
-
-    private static String guessStaticMime(String name) {
-        String n = name.toLowerCase(Locale.ROOT);
-        if (n.endsWith(".html") || n.endsWith(".htm")) return "text/html; charset=UTF-8";
-        if (n.endsWith(".js") || n.endsWith(".mjs")) return "application/javascript; charset=UTF-8";
-        if (n.endsWith(".css")) return "text/css; charset=UTF-8";
-        if (n.endsWith(".json")) return "application/json; charset=UTF-8";
-        if (n.endsWith(".png")) return "image/png";
-        if (n.endsWith(".jpg") || n.endsWith(".jpeg")) return "image/jpeg";
-        if (n.endsWith(".svg")) return "image/svg+xml";
-        if (n.endsWith(".ico")) return "image/x-icon";
-        if (n.endsWith(".woff2")) return "font/woff2";
-        return "application/octet-stream";
     }
 
     private void handleWebSocket(Socket socket, BufferedInputStream in, OutputStream out, HttpRequest req) {

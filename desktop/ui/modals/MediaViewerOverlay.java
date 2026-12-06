@@ -73,25 +73,25 @@ public class MediaViewerOverlay extends StackPane {
 
         setVisible(false);
         setManaged(false);
-        setStyle("-fx-background-color: rgba(12, 15, 20, 0.90);");
+        setStyle("-fx-background-color: rgba(11, 14, 22, 0.92);");
         setPadding(new Insets(18, 28, 18, 28));
 
         VBox windowShell = new VBox();
         windowShell.setMaxSize(1280, 820);
-        windowShell.setStyle("-fx-background-color: #16191e; -fx-background-radius: 6px; -fx-border-color: #2f3540; -fx-border-radius: 6px; -fx-border-width: 1px;");
+        windowShell.setStyle("-fx-background-color: #10131C; -fx-background-radius: 8px; -fx-border-color: #424655; -fx-border-radius: 8px; -fx-border-width: 1px;");
 
         // 1. Top title bar
         HBox topBar = new HBox(8);
         topBar.setAlignment(Pos.CENTER);
-        topBar.setMinHeight(38);
-        topBar.setMaxHeight(38);
+        topBar.setMinHeight(40);
+        topBar.setMaxHeight(40);
         topBar.setPadding(new Insets(0, 10, 0, 14));
-        topBar.setStyle("-fx-background-color: #1f2329; -fx-background-radius: 6px 6px 0 0; -fx-border-color: #2d333b; -fx-border-width: 0 0 1px 0;");
+        topBar.setStyle("-fx-background-color: #1D1F28; -fx-background-radius: 8px 8px 0 0; -fx-border-color: #424655; -fx-border-width: 0 0 1px 0;");
 
         Region topLeftSp = new Region();
         topLeftSp.setPrefWidth(68);
         HBox.setHgrow(topLeftSp, Priority.ALWAYS);
-        titleLbl.setStyle("-fx-text-fill: #f1f5f9; -fx-font-size: 13.5px; -fx-font-weight: 700;");
+        titleLbl.setStyle("-fx-text-fill: #E1E2EE; -fx-font-size: 13.5px; -fx-font-weight: 600;");
         Region topRightSp = new Region();
         HBox.setHgrow(topRightSp, Priority.ALWAYS);
 
@@ -166,7 +166,7 @@ public class MediaViewerOverlay extends StackPane {
         bottomBar.setMinHeight(54);
         bottomBar.setMaxHeight(54);
         bottomBar.setPadding(new Insets(0, 16, 0, 14));
-        bottomBar.setStyle("-fx-background-color: #1f2329; -fx-background-radius: 0 0 6px 6px; -fx-border-color: #2d333b; -fx-border-width: 1px 0 0 0;");
+        bottomBar.setStyle("-fx-background-color: #1D1F28; -fx-background-radius: 0 0 8px 8px; -fx-border-color: #424655; -fx-border-width: 1px 0 0 0;");
 
         senderAvatarBadge.setMinSize(32, 32);
         senderAvatarBadge.setPrefSize(32, 32);

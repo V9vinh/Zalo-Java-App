@@ -40,8 +40,8 @@ public final class ZaloIcons {
         path.setStrokeLineCap(StrokeLineCap.ROUND);
         path.setStrokeLineJoin(StrokeLineJoin.ROUND);
 
-        // Chuẩn hóa khung viewBox 24x24
-        Pane box = new Pane();
+        // Chuẩn hóa khung viewBox 24x24 và căn giữa tuyệt đối trong StackPane
+        StackPane box = new StackPane();
         box.setMinSize(size, size);
         box.setPrefSize(size, size);
         box.setMaxSize(size, size);
@@ -53,8 +53,6 @@ public final class ZaloIcons {
         double scale = size / 24.0;
         g.setScaleX(scale);
         g.setScaleY(scale);
-        g.setLayoutX((size - 24.0) / 2.0);
-        g.setLayoutY((size - 24.0) / 2.0);
         box.getChildren().add(g);
         return box;
     }
@@ -65,7 +63,7 @@ public final class ZaloIcons {
         path.setFill(color);
         path.setStroke(Color.TRANSPARENT);
 
-        Pane box = new Pane();
+        StackPane box = new StackPane();
         box.setMinSize(size, size);
         box.setPrefSize(size, size);
         box.setMaxSize(size, size);
@@ -75,8 +73,6 @@ public final class ZaloIcons {
         double scale = size / 24.0;
         g.setScaleX(scale);
         g.setScaleY(scale);
-        g.setLayoutX((size - 24.0) / 2.0);
-        g.setLayoutY((size - 24.0) / 2.0);
         box.getChildren().add(g);
         return box;
     }
@@ -136,6 +132,55 @@ public final class ZaloIcons {
     public static final String P_VOLUME_OFF = "M11 5L6 9H2v6h4l5 4V5z M23 9l-6 6 M17 9l6 6";
     public static final String P_LINK = "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71 M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71";
     public static final String P_DOUBLE_CHEVRON_DOWN = "M7 6l5 5 5-5 M7 13l5 5 5-5";
+    public static final String P_FOLDER = "M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z";
+    public static final String P_MENU = "M3 6h18 M3 12h18 M3 18h18";
+    public static final String P_CAPTURE_SQUARE = "M4 8V6a2 2 0 0 1 2-2h2 M10 4h4 M16 4h2a2 2 0 0 1 2 2v2 M4 10v4 M4 16v2a2 2 0 0 0 2 2h2 M10 20h3 M20 10v3 M19 16v6 M16 19h6";
+    public static final String P_BRIEFCASE = "M20 7H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2 M2 13h7 M15 13h7 M9 11.5h6v3H9z";
+
+    public static Node zCloudIcon(double size, Color color) {
+        Node cloud = strokeIcon(P_CLOUD, size, color, 1.9);
+        Label zMark = new Label("Z");
+        zMark.setStyle("-fx-font-size: " + Math.max(8, (int) Math.round(size * 0.36))
+                + "px; -fx-font-weight: 800; -fx-text-fill: #ffffff;");
+        StackPane wrap = new StackPane(cloud, zMark);
+        StackPane.setMargin(zMark, new Insets(3, 0, 0, 0));
+        wrap.setMinSize(size, size);
+        wrap.setPrefSize(size, size);
+        wrap.setMaxSize(size, size);
+        return wrap;
+    }
+
+    public static Node zaloChatActiveIcon(double size) {
+        Node bubble = fillIcon(P_CHAT, size, Color.WHITE);
+        Region l1 = new Region();
+        l1.setMinSize(size * 0.42, 2.0);
+        l1.setPrefSize(size * 0.42, 2.0);
+        l1.setMaxSize(size * 0.42, 2.0);
+        l1.setStyle("-fx-background-color: #0052cc; -fx-background-radius: 2px;");
+
+        Region l2 = new Region();
+        l2.setMinSize(size * 0.28, 2.0);
+        l2.setPrefSize(size * 0.28, 2.0);
+        l2.setMaxSize(size * 0.28, 2.0);
+        l2.setStyle("-fx-background-color: #0052cc; -fx-background-radius: 2px;");
+
+        VBox lines = new VBox(2.5, l1, l2);
+        lines.setAlignment(Pos.CENTER_LEFT);
+        lines.setMaxSize(size * 0.48, size * 0.36);
+
+        StackPane wrap = new StackPane(bubble, lines);
+        StackPane.setMargin(lines, new Insets(0, 0, 3, 0));
+        wrap.setMinSize(size, size);
+        wrap.setPrefSize(size, size);
+        wrap.setMaxSize(size, size);
+        return wrap;
+    }
+
+    public static Node folderCloudIcon(double size, Color color) {
+        String p = "M20 12.5V8a2 2 0 0 0-2-2h-6l-2-2H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h6.5 "
+                + "M19 19.5h-4.8a2.3 2.3 0 0 1-.4-4.55 3.1 3.1 0 0 1 6-.55 2.4 2.4 0 0 1-.8 5.1z";
+        return strokeIcon(p, size, color, 1.85);
+    }
 
     public static Node mediaTypeSquareBadge(boolean isVideo) {
         StackPane box = new StackPane();
@@ -219,8 +264,26 @@ public final class ZaloIcons {
     public static StackPane createGroupAvatar(GroupInfo g, double size, ZChatNetworkClient net) {
         String name = g != null ? g.name : "?";
         String path = g != null ? g.avatarPath : null;
-        return createAvatarCore(name, path, size, true, null, net, false, false);
+        StackPane wrapper = createAvatarCore(name, path, size, true, null, net, false, false);
+        if (g != null && !g.members.isEmpty() && size >= 44) {
+            int cnt = g.members.size();
+            Label memberPill = new Label(cnt > 99 ? "99+" : String.valueOf(cnt));
+            memberPill.setStyle("-fx-background-color: #191B24; -fx-text-fill: #FFFFFF; -fx-font-size: 9.5px; -fx-font-weight: 700; -fx-background-radius: 9999px; -fx-padding: 0.5px 4.5px; -fx-border-color: #FFFFFF; -fx-border-width: 1.5px; -fx-border-radius: 9999px;");
+            memberPill.setMouseTransparent(true);
+            StackPane.setAlignment(memberPill, Pos.BOTTOM_RIGHT);
+            StackPane.setMargin(memberPill, new Insets(0, -2, -2, 0));
+            wrapper.getChildren().add(memberPill);
+        }
+        return wrapper;
     }
+
+    private static final String[][] STITCH_AVATAR_SWATCHES = {
+        { "#E5EFFA", "#0052CC" },
+        { "#DAE2FF", "#001848" },
+        { "#E1E2EE", "#191B24" },
+        { "#FFDAD6", "#93000A" },
+        { "#FFF3CD", "#7A4E00" }
+    };
 
     private static StackPane createAvatarCore(String name, String explicitPath, double size, boolean isGroup,
                                               AppState state, ZChatNetworkClient net,
@@ -230,14 +293,18 @@ public final class ZaloIcons {
         wrapper.setPrefSize(size, size);
         wrapper.setMaxSize(size, size);
 
+        int idx = Math.floorMod(Objects.toString(name, "").hashCode(), STITCH_AVATAR_SWATCHES.length);
+        String bgHex = STITCH_AVATAR_SWATCHES[idx][0];
+        String fgHex = STITCH_AVATAR_SWATCHES[idx][1];
+
         StackPane circle = new StackPane();
         circle.setMinSize(size, size);
         circle.setPrefSize(size, size);
         circle.setMaxSize(size, size);
-        circle.setStyle("-fx-background-color: #e4edfa; -fx-background-radius: 999px; -fx-border-color: rgba(0,85,200,0.08); -fx-border-radius: 999px; -fx-border-width: 1px;");
+        circle.setStyle("-fx-background-color: " + bgHex + "; -fx-background-radius: 999px; -fx-border-color: #D6DBE1; -fx-border-radius: 999px; -fx-border-width: 1px;");
 
         Label initLbl = new Label(Models.getInitials(name));
-        initLbl.setTextFill(Color.web("#1766d2"));
+        initLbl.setTextFill(Color.web(fgHex));
         initLbl.setFont(Font.font("Segoe UI", FontWeight.BOLD, Math.max(10, size * 0.36)));
         circle.getChildren().add(initLbl);
 

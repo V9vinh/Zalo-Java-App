@@ -15,6 +15,7 @@ import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.text.TextFlow;
+import javafx.stage.Popup;
 import javafx.util.Duration;
 
 import java.time.Instant;
@@ -33,10 +34,15 @@ public class ConversationListPane extends VBox {
     private final HBox headerActions = new HBox(4);
     private final Button closeSearchBtn = new Button("Đóng");
 
-    private final HBox convTabsBar = new HBox(16);
+    private final HBox convTabsBar = new HBox(8);
     private final Button tabAll = new Button("Tất cả");
     private final Button tabUnread = new Button("Chưa đọc");
     private final Label unreadTabBadge = new Label("0");
+    private final Button categoryFilterBtn = new Button();
+    private final Label categoryFilterLbl = new Label("Phân loại");
+    private final Button tabsMoreBtn = new Button();
+    private final Popup filterPopup = new Popup();
+    private String selectedCategory = "Tất cả";
 
     private final VBox contactsNavList = new VBox();
     private final HBox cnavFriends = new HBox(12);
@@ -61,6 +67,7 @@ public class ConversationListPane extends VBox {
         void onSendFriendRequest(String username);
         void onAcceptFriendRequest(String requestId, String sender);
         void onCancelFriendRequest(String requestId, String receiver);
+        void onMarkAllRead();
     }
 
     public ConversationListPane(AppState state, ZChatNetworkClient net, ClientPreferencesStore prefs, Actions actions) {
@@ -70,6 +77,8 @@ public class ConversationListPane extends VBox {
         this.actions = actions;
 
         getStyleClass().add("sidebar-conv");
+        setPanelWidth(336);
+        filterPopup.setAutoHide(true);
         buildHeader();
         buildTabs();
         buildContactsNav();
@@ -95,24 +104,25 @@ public class ConversationListPane extends VBox {
         searchWrap.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(searchWrap, Priority.ALWAYS);
 
-        Node searchIco = ZaloIcons.strokeIcon(ZaloIcons.P_SEARCH, 15, Color.web("#758398"), 2.0);
+        Node searchIco = ZaloIcons.strokeIcon(ZaloIcons.P_SEARCH, 15, Color.web("#5A5E6E"), 2.0);
         searchInput.getStyleClass().add("search-field-input");
-        searchInput.setPromptText("Tìm kiếm (tên hoặc SĐT)");
+        searchInput.setPromptText("Tìm kiếm");
+        searchInput.setMinWidth(60);
         HBox.setHgrow(searchInput, Priority.ALWAYS);
         searchWrap.getChildren().addAll(searchIco, searchInput);
 
         Button addFriendBtn = new Button();
         addFriendBtn.getStyleClass().add("conv-action-btn");
-        addFriendBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_USER_PLUS, 18, Color.web("#4a586e"), 2.0));
+        addFriendBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_USER_PLUS, 18, Color.web("#5A5E6E"), 2.0));
         addFriendBtn.setTooltip(new Tooltip("Thêm bạn"));
         addFriendBtn.setOnAction(e -> actions.onOpenAddFriendModal());
 
         Button createGroupBtn = new Button();
         createGroupBtn.getStyleClass().add("conv-action-btn");
         StackPane groupIcoStack = new StackPane();
-        Node usersIco = ZaloIcons.strokeIcon(ZaloIcons.P_USERS, 18, Color.web("#4a586e"), 2.0);
+        Node usersIco = ZaloIcons.strokeIcon(ZaloIcons.P_USERS, 18, Color.web("#5A5E6E"), 2.0);
         Label plusMark = new Label("+");
-        plusMark.setStyle("-fx-font-size: 9px; -fx-font-weight: 900; -fx-text-fill: #1877f2; -fx-background-color: #fff; -fx-background-radius: 99px; -fx-border-color: #1877f2; -fx-border-radius: 99px; -fx-border-width: 1px; -fx-min-width: 12px; -fx-min-height: 12px; -fx-max-width: 12px; -fx-max-height: 12px; -fx-alignment: center;");
+        plusMark.setStyle("-fx-font-size: 9px; -fx-font-weight: 900; -fx-text-fill: #0052CC; -fx-background-color: #fff; -fx-background-radius: 99px; -fx-border-color: #0052CC; -fx-border-radius: 99px; -fx-border-width: 1px; -fx-min-width: 12px; -fx-min-height: 12px; -fx-max-width: 12px; -fx-max-height: 12px; -fx-alignment: center;");
         StackPane.setAlignment(plusMark, Pos.BOTTOM_RIGHT);
         groupIcoStack.getChildren().addAll(usersIco, plusMark);
         createGroupBtn.setGraphic(groupIcoStack);
@@ -150,6 +160,7 @@ public class ConversationListPane extends VBox {
     private void buildTabs() {
         convTabsBar.getStyleClass().add("conv-tabs");
         convTabsBar.setAlignment(Pos.CENTER_LEFT);
+        convTabsBar.setSpacing(14);
 
         tabAll.getStyleClass().add("conv-tab-active");
         tabAll.setOnAction(e -> switchTab("messages"));
@@ -164,7 +175,105 @@ public class ConversationListPane extends VBox {
         tabUnread.getStyleClass().add("conv-tab");
         tabUnread.setOnAction(e -> switchTab("unread"));
 
-        convTabsBar.getChildren().addAll(tabAll, tabUnread);
+        Region tabSpacer = new Region();
+        HBox.setHgrow(tabSpacer, Priority.ALWAYS);
+
+        categoryFilterLbl.setStyle("-fx-font-size: 12px; -fx-font-weight: 600; -fx-text-fill: #5A5E6E;");
+        HBox catBtnBox = new HBox(4, categoryFilterLbl,
+                ZaloIcons.strokeIcon(ZaloIcons.P_CHEVRON_DOWN, 12, Color.web("#5A5E6E"), 2.0));
+        catBtnBox.setAlignment(Pos.CENTER);
+        categoryFilterBtn.setGraphic(catBtnBox);
+        categoryFilterBtn.getStyleClass().add("conv-filter-btn");
+        categoryFilterBtn.setTooltip(new Tooltip("Phân loại cuộc trò chuyện"));
+        categoryFilterBtn.setOnAction(e -> showCategoryFilterMenu());
+
+        tabsMoreBtn.setGraphic(ZaloIcons.fillIcon(ZaloIcons.P_DOTS_FILL, 13, Color.web("#5A5E6E")));
+        tabsMoreBtn.getStyleClass().add("conv-filter-btn");
+        tabsMoreBtn.setTooltip(new Tooltip("Tùy chọn danh sách"));
+        tabsMoreBtn.setOnAction(e -> showConvListMoreMenu());
+
+        convTabsBar.getChildren().addAll(tabAll, tabUnread, tabSpacer, categoryFilterBtn, tabsMoreBtn);
+    }
+
+    public void setPanelWidth(double width) {
+        setMinWidth(width);
+        setPrefWidth(width);
+        setMaxWidth(width);
+    }
+
+    public void focusSearch() {
+        searchInput.requestFocus();
+    }
+
+    private void showCategoryFilterMenu() {
+        filterPopup.hide();
+        if (categoryFilterBtn.getScene() == null || categoryFilterBtn.getScene().getWindow() == null) return;
+        VBox box = new VBox(2);
+        box.getStyleClass().add("popover-card");
+        box.setPrefWidth(180);
+
+        List<String> options = new ArrayList<>();
+        options.add("Tất cả");
+        options.add("Nhóm trò chuyện");
+        options.addAll(ContactsMainView.FRIEND_CATEGORIES);
+        for (String opt : options) {
+            boolean active = opt.equals(selectedCategory);
+            Button item = new Button((active ? "✓ " : "   ") + opt);
+            item.getStyleClass().add("popover-item");
+            item.setMaxWidth(Double.MAX_VALUE);
+            if (active) item.setStyle("-fx-text-fill: #0052CC; -fx-font-weight: 700;");
+            item.setOnAction(e -> {
+                filterPopup.hide();
+                selectedCategory = opt;
+                boolean filtered = !"Tất cả".equals(opt);
+                categoryFilterLbl.setText(filtered ? opt : "Phân loại");
+                categoryFilterLbl.setStyle("-fx-font-size: 12px; -fx-font-weight: " + (filtered ? "700" : "600")
+                        + "; -fx-text-fill: " + (filtered ? "#0052CC;" : "#5A5E6E;"));
+                categoryFilterBtn.getStyleClass().setAll("button", filtered ? "conv-filter-btn-active" : "conv-filter-btn");
+                renderConversationList();
+            });
+            box.getChildren().add(item);
+        }
+        filterPopup.getContent().setAll(box);
+        javafx.geometry.Bounds b = categoryFilterBtn.localToScreen(categoryFilterBtn.getBoundsInLocal());
+        if (b != null) {
+            filterPopup.show(categoryFilterBtn.getScene().getWindow(), Math.max(8, b.getMaxX() - 180), b.getMaxY() + 4);
+        }
+    }
+
+    private void showConvListMoreMenu() {
+        filterPopup.hide();
+        if (tabsMoreBtn.getScene() == null || tabsMoreBtn.getScene().getWindow() == null) return;
+        VBox box = new VBox(2);
+        box.getStyleClass().add("popover-card");
+        box.setPrefWidth(210);
+
+        Button markReadBtn = new Button("Đánh dấu đã đọc tất cả");
+        markReadBtn.getStyleClass().add("popover-item");
+        markReadBtn.setMaxWidth(Double.MAX_VALUE);
+        markReadBtn.setOnAction(e -> {
+            filterPopup.hide();
+            actions.onMarkAllRead();
+        });
+
+        Button resetFilterBtn = new Button("Hiển thị tất cả đoạn chat");
+        resetFilterBtn.getStyleClass().add("popover-item");
+        resetFilterBtn.setMaxWidth(Double.MAX_VALUE);
+        resetFilterBtn.setOnAction(e -> {
+            filterPopup.hide();
+            selectedCategory = "Tất cả";
+            categoryFilterLbl.setText("Phân loại");
+            categoryFilterLbl.setStyle("-fx-font-size: 12.5px; -fx-font-weight: 600; -fx-text-fill: #4a586e;");
+            categoryFilterBtn.getStyleClass().setAll("button", "conv-filter-btn");
+            switchTab("messages");
+        });
+
+        box.getChildren().addAll(markReadBtn, resetFilterBtn);
+        filterPopup.getContent().setAll(box);
+        javafx.geometry.Bounds b = tabsMoreBtn.localToScreen(tabsMoreBtn.getBoundsInLocal());
+        if (b != null) {
+            filterPopup.show(tabsMoreBtn.getScene().getWindow(), Math.max(8, b.getMaxX() - 210), b.getMaxY() + 4);
+        }
     }
 
     private void buildContactsNav() {
@@ -224,10 +333,10 @@ public class ConversationListPane extends VBox {
 
     public void switchTab(String tab) {
         state.activeTab = "unread".equals(tab) ? "unread" : "messages";
-        tabAll.getStyleClass().setAll("messages".equals(state.activeTab) ? "conv-tab-active" : "conv-tab");
-        tabUnread.getStyleClass().setAll("unread".equals(state.activeTab) ? "conv-tab-active" : "conv-tab");
+        tabAll.getStyleClass().setAll("button", "messages".equals(state.activeTab) ? "conv-tab-active" : "conv-tab");
+        tabUnread.getStyleClass().setAll("button", "unread".equals(state.activeTab) ? "conv-tab-active" : "conv-tab");
         if (tabUnread.getGraphic() instanceof HBox hb && hb.getChildren().get(0) instanceof Label l) {
-            l.setStyle("-fx-text-fill: " + ("unread".equals(state.activeTab) ? "#0866d6" : "#697589")
+            l.setStyle("-fx-text-fill: " + ("unread".equals(state.activeTab) ? "#0052CC" : "#5A5E6E")
                     + "; -fx-font-weight: " + ("unread".equals(state.activeTab) ? "700;" : "600;"));
         }
         renderConversationList();
@@ -518,6 +627,15 @@ public class ConversationListPane extends VBox {
         for (Conversation conv : sorted) {
             if ("global".equals(conv.type)) continue;
             if ("unread".equals(state.activeTab) && conv.unread <= 0) continue;
+            if (!"Tất cả".equals(selectedCategory)) {
+                if ("Nhóm trò chuyện".equals(selectedCategory)) {
+                    if (!"group".equals(conv.type)) continue;
+                } else {
+                    if (!"dm".equals(conv.type)) continue;
+                    String cat = prefs.getFriendCategory(state.username, conv.name);
+                    if (!selectedCategory.equals(cat)) continue;
+                }
+            }
             listContainer.getChildren().add(buildConversationRow(conv));
         }
     }
@@ -525,7 +643,9 @@ public class ConversationListPane extends VBox {
     private HBox buildConversationRow(Conversation conv) {
         boolean isActive = conv.id.equals(state.currentConvId);
         boolean isUnread = conv.unread > 0;
+        boolean isMuted = state.mutedConversations.contains(conv.id);
         boolean isGroup = "group".equals(conv.type);
+        boolean isMyDocs = !isGroup && ("My Documents".equalsIgnoreCase(conv.name) || Objects.equals(state.username, conv.name));
         GroupInfo g = isGroup ? state.groups.get(conv.id.replace("group:", "")) : null;
 
         HBox row = new HBox(12);
@@ -533,9 +653,19 @@ public class ConversationListPane extends VBox {
         row.setMinHeight(68);
         row.getStyleClass().add(isActive ? "conv-item-active" : "conv-item");
 
-        Node avatar = isGroup
-                ? ZaloIcons.createGroupAvatar(g, 48, net)
-                : ZaloIcons.createUserAvatar(conv.name, 48, state, net, true, false);
+        Node avatar;
+        if (isGroup) {
+            avatar = ZaloIcons.createGroupAvatar(g, 48, net);
+        } else if (isMyDocs) {
+            StackPane docAva = new StackPane(ZaloIcons.fillIcon(ZaloIcons.P_FOLDER, 22, Color.WHITE));
+            docAva.setMinSize(48, 48);
+            docAva.setPrefSize(48, 48);
+            docAva.setMaxSize(48, 48);
+            docAva.setStyle("-fx-background-color: #0068FF; -fx-background-radius: 9999px;");
+            avatar = docAva;
+        } else {
+            avatar = ZaloIcons.createUserAvatar(conv.name, 48, state, net, true, false);
+        }
 
         VBox info = new VBox(3);
         HBox.setHgrow(info, Priority.ALWAYS);
@@ -544,52 +674,52 @@ public class ConversationListPane extends VBox {
         HBox nameLine = new HBox(5);
         nameLine.setAlignment(Pos.CENTER_LEFT);
         if (isGroup) {
-            nameLine.getChildren().add(ZaloIcons.strokeIcon(ZaloIcons.P_USERS, 14, Color.web("#758398"), 2.0));
+            nameLine.getChildren().add(ZaloIcons.strokeIcon(ZaloIcons.P_USERS, 14, Color.web("#5A5E6E"), 1.9));
         }
         Label nameLbl = new Label(Objects.toString(conv.name, ""));
         nameLbl.getStyleClass().add(isUnread ? "conv-name-unread" : "conv-name");
-        nameLbl.setMaxWidth(175);
+        nameLbl.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(nameLbl, Priority.ALWAYS);
+        nameLbl.setMinWidth(0);
         nameLine.getChildren().add(nameLbl);
-        info.getChildren().add(nameLine);
-
-        if ("dm".equals(conv.type) && !state.isFriend(conv.name)) {
-            Label strangerTag = new Label("Người lạ");
-            strangerTag.setStyle("-fx-font-size: 10px; -fx-text-fill: #a0a7b4;");
-            info.getChildren().add(strangerTag);
+        if ("dm".equals(conv.type) && !isMyDocs && !state.isFriend(conv.name)) {
+            Label strangerChip = new Label("Lạ");
+            strangerChip.setStyle("-fx-background-color: #EAEDF0; -fx-text-fill: #5A5E6E; -fx-font-size: 10px; -fx-font-weight: 600; -fx-background-radius: 4px; -fx-padding: 1px 5px;");
+            strangerChip.setMinWidth(Region.USE_PREF_SIZE);
+            nameLine.getChildren().add(strangerChip);
         }
-
-        String previewStr = conv.lastMsg != null && !conv.lastMsg.isEmpty() ? conv.lastMsg : "Chưa có tin nhắn";
-        info.getChildren().add(buildLastMessagePreviewNode(previewStr, isUnread));
-
-        VBox meta = new VBox(5);
-        meta.setAlignment(Pos.TOP_RIGHT);
-        meta.setMinWidth(Region.USE_PREF_SIZE);
-
-        HBox topMeta = new HBox(4);
-        topMeta.setAlignment(Pos.CENTER_RIGHT);
-        if (state.pinnedConversations.contains(conv.id)) {
-            Node pinIco = ZaloIcons.strokeIcon(ZaloIcons.P_PIN, 12, Color.web("#758398"), 2.0);
-            pinIco.setRotate(35);
-            topMeta.getChildren().add(pinIco);
-        }
-        if (state.mutedConversations.contains(conv.id)) {
-            topMeta.getChildren().add(ZaloIcons.strokeIcon(ZaloIcons.P_BELL_OFF, 13, Color.web("#8a95a6"), 2.0));
+        if (isMuted) {
+            nameLine.getChildren().add(ZaloIcons.strokeIcon(ZaloIcons.P_BELL_OFF, 13, Color.web("#727687"), 2.0));
         }
         String ts = (conv.lastTimestamp != null && !conv.lastTimestamp.isBlank())
                 ? Models.formatRelativeShort(conv.lastTimestamp)
                 : Objects.toString(conv.lastTime, "");
         Label timeLbl = new Label(ts);
-        timeLbl.getStyleClass().add(isUnread ? "conv-time-unread" : "conv-time");
-        topMeta.getChildren().add(timeLbl);
-        meta.getChildren().add(topMeta);
+        timeLbl.getStyleClass().add((isUnread && !isMuted) ? "conv-time-unread" : "conv-time");
+        timeLbl.setMinWidth(Region.USE_PREF_SIZE);
+        nameLine.getChildren().add(timeLbl);
+        info.getChildren().add(nameLine);
 
+        HBox previewLine = new HBox(6);
+        previewLine.setAlignment(Pos.CENTER_LEFT);
+        String previewStr = conv.lastMsg != null && !conv.lastMsg.isEmpty() ? conv.lastMsg : "Chưa có tin nhắn";
+        Node previewNode = buildLastMessagePreviewNode(previewStr, isUnread);
+        HBox.setHgrow(previewNode, Priority.ALWAYS);
+        previewLine.getChildren().add(previewNode);
+        if (state.pinnedConversations.contains(conv.id)) {
+            Node pinIco = ZaloIcons.strokeIcon(ZaloIcons.P_PIN, 13, Color.web("#727687"), 1.9);
+            pinIco.setRotate(35);
+            previewLine.getChildren().add(pinIco);
+        }
         if (isUnread) {
             Label badge = new Label(conv.unread > 99 ? "99+" : String.valueOf(conv.unread));
-            badge.getStyleClass().add("conv-unread-pill");
-            meta.getChildren().add(badge);
+            badge.getStyleClass().add(isMuted ? "conv-unread-pill-muted" : "conv-unread-pill");
+            badge.setMinWidth(Region.USE_PREF_SIZE);
+            previewLine.getChildren().add(badge);
         }
+        info.getChildren().add(previewLine);
 
-        row.getChildren().addAll(avatar, info, meta);
+        row.getChildren().addAll(avatar, info);
         row.setOnMouseClicked(e -> actions.onSelectConversation(conv.id));
         return row;
     }
@@ -608,20 +738,24 @@ public class ConversationListPane extends VBox {
         if (!hasEmoji) {
             Label lastLbl = new Label(singleLine);
             lastLbl.getStyleClass().add(isUnread ? "conv-last-unread" : "conv-last");
-            lastLbl.setMaxWidth(185);
+            lastLbl.setMaxWidth(Double.MAX_VALUE);
+            lastLbl.setMinWidth(0);
             return lastLbl;
         }
         TextFlow flow = new TextFlow();
         String textStyle = isUnread
-                ? "-fx-fill: #081c36; -fx-font-size: 13px; -fx-font-weight: 600;"
-                : "-fx-fill: #758398; -fx-font-size: 13px;";
+                ? "-fx-fill: #191B24; -fx-font-size: 13px; -fx-font-weight: 600;"
+                : "-fx-fill: #5A5E6E; -fx-font-size: 13px;";
         ColorEmojiManager.appendTextWithColorEmojis(flow, singleLine, textStyle, 14);
         HBox clipBox = new HBox(flow);
         clipBox.setAlignment(Pos.CENTER_LEFT);
-        clipBox.setMaxWidth(185);
+        clipBox.setMaxWidth(Double.MAX_VALUE);
+        clipBox.setMinWidth(0);
         clipBox.setPrefHeight(19);
         clipBox.setMaxHeight(19);
-        clipBox.setClip(new Rectangle(185, 19));
+        Rectangle clipRect = new Rectangle(185, 19);
+        clipRect.widthProperty().bind(clipBox.widthProperty());
+        clipBox.setClip(clipRect);
         return clipBox;
     }
 }

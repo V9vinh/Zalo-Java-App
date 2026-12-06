@@ -144,9 +144,11 @@ public class ChatAreaPane extends StackPane {
         this.prefs = prefs;
         this.actions = actions;
         this.bubbleFactory = new MessageBubbleFactory(state, net, prefs, bubbleActions);
+        this.bubbleFactory.bindContainerWidth(chatArea.widthProperty());
 
         getStyleClass().add("chat-main");
         HBox.setHgrow(this, Priority.ALWAYS);
+        setMinWidth(320);
 
         buildEmptyState();
         buildChatArea();
@@ -161,15 +163,109 @@ public class ChatAreaPane extends StackPane {
         buildEmojiPickerContent();
     }
 
+    public void setCompact(boolean compact) {
+        messagesBox.setPadding(compact ? new Insets(12, 12, 18, 12) : new Insets(18, 22, 24, 22));
+        inputBar.setPadding(Insets.EMPTY);
+    }
+
     private void buildEmptyState() {
         emptyState.setAlignment(Pos.CENTER);
-        emptyState.setPadding(new Insets(40));
-        emptyState.getChildren().add(ZaloIcons.strokeIcon(ZaloIcons.P_CHAT, 74, Color.web("#cbd5e1"), 1.5));
-        Label h = new Label("Chọn một cuộc trò chuyện");
-        h.setStyle("-fx-font-size: 19px; -fx-font-weight: 700; -fx-text-fill: #66748a;");
-        Label p = new Label("Nhấn vào bạn bè hoặc nhóm để bắt đầu nhắn tin");
-        p.setStyle("-fx-font-size: 13px; -fx-text-fill: #8c97a8;");
-        emptyState.getChildren().addAll(h, p);
+        emptyState.setPadding(new Insets(28));
+        emptyState.setStyle("-fx-background-color: #FFFFFF;");
+
+        Label h = new Label("Chào mừng đến với ZChat PC!");
+        h.setStyle("-fx-font-size: 20px; -fx-font-weight: 700; -fx-text-fill: #191B24;");
+        h.setWrapText(true);
+        h.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+
+        Label p = new Label("Khám phá những tiện ích hỗ trợ làm việc và trò chuyện cùng người thân, bạn bè được tối ưu hoá cho máy tính của bạn.");
+        p.setStyle("-fx-font-size: 13.5px; -fx-text-fill: #5A5E6E;");
+        p.setWrapText(true);
+        p.setMaxWidth(490);
+        p.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+        VBox.setMargin(p, new Insets(0, 0, 18, 0));
+
+        String[][] slides = {
+                { "Nhắn tin P2P trực tiếp & siêu tốc", "Kết nối Peer-to-Peer trực tiếp kết hợp SQLite giúp phản hồi mượt mà ngay cả khi ngoại tuyến.", ZaloIcons.P_CHAT },
+                { "Chia sẻ tệp & tài liệu qua FTP 2121", "Gửi PDF, Office, nhạc và video giữ nguyên định dạng, tải về và mở nhanh bằng ứng dụng mặc định.", ZaloIcons.P_FOLDER },
+                { "Chat nhóm qua UDP Multicast 6789", "Mỗi nhóm sở hữu kênh Multicast riêng biệt, đồng bộ thành viên và thông báo ghim tức thì.", ZaloIcons.P_USERS },
+                { "Trình xem ảnh & âm thanh tích hợp", "Phóng to, xoay ảnh, phát sóng âm tin nhắn thoại trực tiếp ngay trong cuộc trò chuyện.", ZaloIcons.P_IMAGE }
+        };
+        final int[] idx = { 0 };
+
+        StackPane cardHolder = new StackPane();
+        cardHolder.setMinHeight(210);
+        cardHolder.setPrefWidth(380);
+        cardHolder.setMaxWidth(420);
+
+        Label slideTitle = new Label();
+        slideTitle.setStyle("-fx-font-size: 16px; -fx-font-weight: 700; -fx-text-fill: #0068ff;");
+        slideTitle.setWrapText(true);
+        slideTitle.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+
+        Label slideDesc = new Label();
+        slideDesc.setStyle("-fx-font-size: 13px; -fx-text-fill: #475569;");
+        slideDesc.setWrapText(true);
+        slideDesc.setMaxWidth(420);
+        slideDesc.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+
+        HBox dotsBox = new HBox(7);
+        dotsBox.setAlignment(Pos.CENTER);
+
+        final Runnable[] renderSlideRef = new Runnable[1];
+        renderSlideRef[0] = () -> {
+            String[] s = slides[idx[0]];
+            StackPane heroCard = new StackPane();
+            heroCard.setPrefSize(320, 175);
+            heroCard.setMaxSize(320, 175);
+            heroCard.setStyle("-fx-background-color: linear-gradient(to bottom right, #eef5ff, #dfeeff); -fx-background-radius: 16px; -fx-border-color: #cfe2ff; -fx-border-radius: 16px;");
+            StackPane iconBadge = new StackPane(ZaloIcons.strokeIcon(s[2], 54, Color.web("#0068ff"), 1.7));
+            iconBadge.setPrefSize(98, 98);
+            iconBadge.setMaxSize(98, 98);
+            iconBadge.setStyle("-fx-background-color: #ffffff; -fx-background-radius: 24px; -fx-effect: dropshadow(gaussian, rgba(0,104,255,0.16), 16, 0, 0, 4);");
+            heroCard.getChildren().add(iconBadge);
+            cardHolder.getChildren().setAll(heroCard);
+
+            slideTitle.setText(s[0]);
+            slideDesc.setText(s[1]);
+
+            dotsBox.getChildren().clear();
+            for (int i = 0; i < slides.length; i++) {
+                javafx.scene.shape.Circle c = new javafx.scene.shape.Circle(i == idx[0] ? 4.5 : 3.5);
+                c.setFill(Color.web(i == idx[0] ? "#0068ff" : "#cbd5e1"));
+                int target = i;
+                c.setStyle("-fx-cursor: hand;");
+                c.setOnMouseClicked(ev -> {
+                    idx[0] = target;
+                    renderSlideRef[0].run();
+                });
+                dotsBox.getChildren().add(c);
+            }
+        };
+        renderSlideRef[0].run();
+
+        Button prevBtn = new Button();
+        prevBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_CHEVRON_LEFT, 22, Color.web("#0068ff"), 2.0));
+        prevBtn.setStyle("-fx-background-color: transparent; -fx-min-width: 38px; -fx-min-height: 38px; -fx-background-radius: 999px; -fx-cursor: hand;");
+        prevBtn.setOnAction(e -> {
+            idx[0] = (idx[0] - 1 + slides.length) % slides.length;
+            renderSlideRef[0].run();
+        });
+
+        Button nextBtn = new Button();
+        nextBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_CHEVRON_RIGHT, 22, Color.web("#0068ff"), 2.0));
+        nextBtn.setStyle("-fx-background-color: transparent; -fx-min-width: 38px; -fx-min-height: 38px; -fx-background-radius: 999px; -fx-cursor: hand;");
+        nextBtn.setOnAction(e -> {
+            idx[0] = (idx[0] + 1) % slides.length;
+            renderSlideRef[0].run();
+        });
+
+        HBox carouselRow = new HBox(18, prevBtn, cardHolder, nextBtn);
+        carouselRow.setAlignment(Pos.CENTER);
+
+        emptyState.getChildren().addAll(h, p, carouselRow, slideTitle, slideDesc, dotsBox);
+        VBox.setMargin(slideTitle, new Insets(12, 0, 2, 0));
+        VBox.setMargin(dotsBox, new Insets(12, 0, 0, 0));
     }
 
     private void buildChatArea() {
@@ -180,24 +276,27 @@ public class ChatAreaPane extends StackPane {
 
         VBox hdrInfo = new VBox(2);
         HBox.setHgrow(hdrInfo, Priority.ALWAYS);
-        headerNameLbl.setStyle("-fx-font-size: 16px; -fx-font-weight: 700; -fx-text-fill: #172033;");
+        hdrInfo.setMinWidth(0);
+        headerNameLbl.setStyle("-fx-font-size: 16px; -fx-font-weight: 700; -fx-text-fill: #191B24;");
+        headerNameLbl.setMinWidth(0);
+        headerNameLbl.setMaxWidth(Double.MAX_VALUE);
         headerStatusWrap.setAlignment(Pos.CENTER_LEFT);
         hdrInfo.getChildren().addAll(headerNameLbl, headerStatusWrap);
 
         hdrAddMemberBtn.getStyleClass().add("hdr-btn");
-        hdrAddMemberBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_USER_PLUS, 19, Color.web("#536176"), 2.0));
+        hdrAddMemberBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_USER_PLUS, 19, Color.web("#5A5E6E"), 2.0));
         hdrAddMemberBtn.setTooltip(new Tooltip("Thêm thành viên vào nhóm"));
         hdrAddMemberBtn.setVisible(false);
         hdrAddMemberBtn.setManaged(false);
         hdrAddMemberBtn.setOnAction(e -> actions.onOpenAddGroupMember());
 
         hdrMsgSearchBtn.getStyleClass().add("hdr-btn");
-        hdrMsgSearchBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_SEARCH, 19, Color.web("#536176"), 2.0));
+        hdrMsgSearchBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_SEARCH, 19, Color.web("#5A5E6E"), 2.0));
         hdrMsgSearchBtn.setTooltip(new Tooltip("Tìm kiếm tin nhắn"));
         hdrMsgSearchBtn.setOnAction(e -> toggleMsgSearch());
 
         hdrRightPanelBtn.getStyleClass().add("hdr-btn");
-        hdrRightPanelBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_PANEL_RIGHT, 19, Color.web("#536176"), 2.0));
+        hdrRightPanelBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_PANEL_RIGHT, 19, Color.web("#5A5E6E"), 2.0));
         hdrRightPanelBtn.setTooltip(new Tooltip("Thông tin hội thoại"));
         hdrRightPanelBtn.setOnAction(e -> actions.onToggleRightPanel());
 
@@ -208,7 +307,7 @@ public class ChatAreaPane extends StackPane {
         // 2. Stranger banner
         strangerBanner.getStyleClass().add("stranger-banner");
         strangerBanner.setAlignment(Pos.CENTER_LEFT);
-        strangerText.setStyle("-fx-font-size: 13px; -fx-text-fill: #8a5a00;");
+        strangerText.setStyle("-fx-font-size: 13px; -fx-text-fill: #7A4E00;");
         Region sbSpacer = new Region();
         HBox.setHgrow(sbSpacer, Priority.ALWAYS);
         strangerBanner.getChildren().addAll(strangerText, sbSpacer, strangerActions);
@@ -254,7 +353,7 @@ public class ChatAreaPane extends StackPane {
         // 5. Messages container + Floating scroll-to-bottom button
         messagesBox.setPadding(new Insets(18, 22, 24, 22));
         messagesBox.setFillWidth(true);
-        messagesBox.setStyle("-fx-background-color: #ebedf0;");
+        messagesBox.setStyle("-fx-background-color: #EBECF0;");
         messagesScroll.getStyleClass().add("messages-scroll");
         messagesScroll.setContent(messagesBox);
         messagesScroll.setFitToWidth(true);
@@ -401,12 +500,12 @@ public class ChatAreaPane extends StackPane {
         quickAudioBtn.setOnAction(e -> chooseAndUploadFiles(UploadPickerKind.AUDIO));
 
         attachBtn.getStyleClass().add("inp-btn");
-        attachBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_PAPERCLIP, 19, Color.web("#52627a"), 2.0));
+        attachBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_PAPERCLIP, 19, Color.web("#5A5E6E"), 2.0));
         attachBtn.setTooltip(new Tooltip("Đính kèm file"));
         attachBtn.setOnAction(e -> chooseAndUploadFiles(UploadPickerKind.ALL));
 
         micBtn.getStyleClass().add("inp-btn");
-        micBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_MIC, 19, Color.web("#52627a"), 2.0));
+        micBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_MIC, 19, Color.web("#5A5E6E"), 2.0));
         micBtn.setTooltip(new Tooltip("Gửi tin nhắn thoại"));
         micBtn.setOnAction(e -> toggleRecording());
 
@@ -421,9 +520,9 @@ public class ChatAreaPane extends StackPane {
         // Input row
         HBox inputRow = new HBox(8);
         inputRow.setAlignment(Pos.CENTER_LEFT);
-        inputRow.setPadding(new Insets(4, 2, 2, 6));
+        inputRow.setPadding(new Insets(10, 16, 10, 16));
 
-        replyMentionLbl.setStyle("-fx-text-fill: #0068ff; -fx-font-size: 14px; -fx-font-weight: 500; -fx-cursor: hand;");
+        replyMentionLbl.setStyle("-fx-text-fill: #0052CC; -fx-font-size: 14px; -fx-font-weight: 500; -fx-cursor: hand;");
         Tooltip.install(replyMentionLbl, new Tooltip("Bấm để bỏ @nhắc tên"));
         replyMentionChip.getChildren().add(replyMentionLbl);
         replyMentionChip.setOnMouseClicked(e -> clearReplyMention());
@@ -576,11 +675,21 @@ public class ChatAreaPane extends StackPane {
         chatArea.setManaged(true);
 
         boolean isGroup = "group".equals(conv.type);
+        boolean isMyDocs = !isGroup && ("My Documents".equalsIgnoreCase(conv.name) || Objects.equals(state.username, conv.name));
         GroupInfo g = isGroup ? state.groups.get(conv.id.replace("group:", "")) : null;
 
-        headerAvatarWrap.getChildren().setAll(isGroup
-                ? ZaloIcons.createGroupAvatar(g, 42, net)
-                : ZaloIcons.createUserAvatar(conv.name, 42, state, net, false, false));
+        if (isGroup) {
+            headerAvatarWrap.getChildren().setAll(ZaloIcons.createGroupAvatar(g, 48, net));
+        } else if (isMyDocs) {
+            StackPane docAva = new StackPane(ZaloIcons.fillIcon(ZaloIcons.P_FOLDER, 22, Color.WHITE));
+            docAva.setMinSize(48, 48);
+            docAva.setPrefSize(48, 48);
+            docAva.setMaxSize(48, 48);
+            docAva.setStyle("-fx-background-color: #0068FF; -fx-background-radius: 9999px;");
+            headerAvatarWrap.getChildren().setAll(docAva);
+        } else {
+            headerAvatarWrap.getChildren().setAll(ZaloIcons.createUserAvatar(conv.name, 48, state, net, false, false));
+        }
         headerNameLbl.setText(Objects.toString(conv.name, "-"));
 
         boolean canAddMember = isGroup && (g == null || Objects.equals(g.createdBy, state.username) || !g.getSetting("requireApproval", false));
@@ -602,23 +711,30 @@ public class ChatAreaPane extends StackPane {
         if (conv == null) return;
         headerStatusWrap.getChildren().clear();
         if ("dm".equals(conv.type)) {
+            boolean isMyDocs = "My Documents".equalsIgnoreCase(conv.name) || Objects.equals(state.username, conv.name);
+            if (isMyDocs) {
+                Label lbl = new Label("Lưu và đồng bộ dữ liệu giữa các thiết bị");
+                lbl.setStyle("-fx-font-size: 12px; -fx-font-weight: 500; -fx-text-fill: #5A5E6E;");
+                headerStatusWrap.getChildren().add(lbl);
+                return;
+            }
             boolean online = state.isOnline(conv.name);
             String lastSeen = state.lastSeenMap.get(conv.name);
             if (lastSeen == null && state.userProfiles.get(conv.name) != null) {
                 lastSeen = state.userProfiles.get(conv.name).lastSeen;
             }
             Label lbl = new Label(Models.formatPresenceStatus(conv.name, online, lastSeen));
-            lbl.setStyle("-fx-font-size: 12px; -fx-font-weight: 500; -fx-text-fill: " + (online ? "#2ecc71;" : "#7b8798;"));
+            lbl.setStyle("-fx-font-size: 12px; -fx-font-weight: 500; -fx-text-fill: " + (online ? "#1F9D55;" : "#5A5E6E;"));
             headerStatusWrap.getChildren().add(lbl);
         } else if ("group".equals(conv.type)) {
             GroupInfo g = state.groups.get(conv.id.replace("group:", ""));
             int cnt = g != null ? g.members.size() : 0;
-            HBox link = new HBox(5, ZaloIcons.strokeIcon(ZaloIcons.P_USER, 13, Color.web("#52627a"), 2.0),
+            HBox link = new HBox(5, ZaloIcons.strokeIcon(ZaloIcons.P_USER, 13, Color.web("#5A5E6E"), 2.0),
                     new Label(cnt + " thành viên"));
             link.setAlignment(Pos.CENTER_LEFT);
             link.setStyle("-fx-cursor: hand;");
             if (link.getChildren().get(1) instanceof Label l) {
-                l.setStyle("-fx-font-size: 12.5px; -fx-font-weight: 500; -fx-text-fill: #52627a;");
+                l.setStyle("-fx-font-size: 12.5px; -fx-font-weight: 500; -fx-text-fill: #5A5E6E;");
             }
             link.setOnMouseClicked(e -> actions.onOpenRightPanelMembers());
             headerStatusWrap.getChildren().add(link);
@@ -637,7 +753,8 @@ public class ChatAreaPane extends StackPane {
             return;
         }
         String other = conv.name;
-        boolean isFriend = state.isFriend(other);
+        boolean isMyDocs = "My Documents".equalsIgnoreCase(other) || Objects.equals(state.username, other);
+        boolean isFriend = isMyDocs || state.isFriend(other);
         attachBtn.setVisible(isFriend);
         attachBtn.setManaged(isFriend);
         micBtn.setVisible(isFriend);
@@ -662,12 +779,14 @@ public class ChatAreaPane extends StackPane {
             }
             case "pending_received" -> {
                 act.setText("Đồng ý kết bạn");
-                act.setStyle("-fx-background-color: #0866d6; -fx-text-fill: #fff; -fx-font-weight: 600; -fx-font-size: 12px; -fx-background-radius: 6px; -fx-padding: 5px 10px; -fx-cursor: hand;");
+                act.getStyleClass().add("btn-primary");
+                act.setStyle("-fx-font-size: 12px; -fx-padding: 5px 12px;");
                 act.setOnAction(e -> actions.onAcceptFriendRequest(relInfo.requestId(), other));
             }
             default -> {
                 act.setText("+ Kết bạn");
-                act.setStyle("-fx-background-color: #0866d6; -fx-text-fill: #fff; -fx-font-weight: 600; -fx-font-size: 12px; -fx-background-radius: 6px; -fx-padding: 5px 10px; -fx-cursor: hand;");
+                act.getStyleClass().add("btn-primary");
+                act.setStyle("-fx-font-size: 12px; -fx-padding: 5px 12px;");
                 act.setOnAction(e -> actions.onSendFriendRequest(other));
             }
         }
@@ -1591,7 +1710,8 @@ public class ChatAreaPane extends StackPane {
             state.msgSearchActive = true;
             msgSearchBar.setVisible(true);
             msgSearchBar.setManaged(true);
-            hdrMsgSearchBtn.getStyleClass().setAll("hdr-btn-active");
+            hdrMsgSearchBtn.getStyleClass().setAll("button", "hdr-btn-active");
+            hdrMsgSearchBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_SEARCH, 19, Color.web("#0052CC"), 2.0));
             msgSearchInput.requestFocus();
         }
     }
@@ -1606,7 +1726,8 @@ public class ChatAreaPane extends StackPane {
         msgSearchCountLbl.setText("");
         msgSearchBar.setVisible(false);
         msgSearchBar.setManaged(false);
-        hdrMsgSearchBtn.getStyleClass().setAll("hdr-btn");
+        hdrMsgSearchBtn.getStyleClass().setAll("button", "hdr-btn");
+        hdrMsgSearchBtn.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_SEARCH, 19, Color.web("#5A5E6E"), 2.0));
         renderMessages(false);
     }
 
@@ -1728,7 +1849,9 @@ public class ChatAreaPane extends StackPane {
     }
 
     public void setRightPanelBtnActive(boolean active) {
-        hdrRightPanelBtn.getStyleClass().setAll(active ? "hdr-btn-active" : "hdr-btn");
+        hdrRightPanelBtn.getStyleClass().setAll("button", active ? "hdr-btn-active" : "hdr-btn");
+        hdrRightPanelBtn.setGraphic(ZaloIcons.strokeIcon(
+                ZaloIcons.P_PANEL_RIGHT, 19, Color.web(active ? "#0052CC" : "#5A5E6E"), 2.0));
     }
 
     public MessageBubbleFactory getBubbleFactory() {

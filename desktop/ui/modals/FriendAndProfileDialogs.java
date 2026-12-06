@@ -1,5 +1,7 @@
 package desktop.ui.modals;
 
+import desktop.net.LocalServerHost;
+import desktop.net.RadminNetworkHelper;
 import desktop.net.ZChatNetworkClient;
 import desktop.state.AppState;
 import desktop.state.ClientPreferencesStore;
@@ -11,6 +13,8 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.stage.FileChooser;
@@ -41,6 +45,7 @@ public final class FriendAndProfileDialogs {
         void onClearProfileCover();
         void onCreatePost(String content);
         void onForwardMessages(List<MessageItem> messages, List<String> targetConvIds, String note);
+        void onOpenRadminInfo();
         void onLogout();
         void onToast(String text, String type);
     }
@@ -64,20 +69,23 @@ public final class FriendAndProfileDialogs {
         HBox phoneRow = new HBox(10);
         phoneRow.setAlignment(Pos.CENTER_LEFT);
         phoneRow.setPadding(new Insets(4, 0, 6, 0));
-        phoneRow.setStyle("-fx-border-color: #d5dbe5; -fx-border-width: 0 0 1.5px 0;");
+        phoneRow.setStyle("-fx-border-color: #D6DBE1; -fx-border-width: 0 0 1.4px 0;");
 
         HBox prefix = new HBox(6, ZaloIcons.vietnamFlagIcon(), new Label("(+84)"));
         prefix.setAlignment(Pos.CENTER_LEFT);
         prefix.setPadding(new Insets(0, 8, 0, 0));
-        prefix.setStyle("-fx-border-color: #e2e6ee; -fx-border-width: 0 1px 0 0;");
+        prefix.setStyle("-fx-border-color: #D6DBE1; -fx-border-width: 0 1px 0 0;");
         if (prefix.getChildren().get(1) instanceof Label l) {
-            l.setStyle("-fx-font-size: 14px; -fx-font-weight: 600; -fx-text-fill: #081c36;");
+            l.setStyle("-fx-font-size: 14px; -fx-font-weight: 600; -fx-text-fill: #191B24;");
         }
 
         TextField phoneTf = new TextField();
         phoneTf.setPromptText("Số điện thoại");
         phoneTf.getStyleClass().add("search-field-input");
         phoneTf.setStyle("-fx-font-size: 14px;");
+        phoneTf.focusedProperty().addListener((o, a, f) ->
+                phoneRow.setStyle("-fx-border-color: " + (f ? "#0052CC" : "#D6DBE1")
+                        + "; -fx-border-width: 0 0 " + (f ? "1.6px" : "1.4px") + " 0;"));
         HBox.setHgrow(phoneTf, Priority.ALWAYS);
         phoneRow.getChildren().addAll(prefix, phoneTf);
 
@@ -600,17 +608,159 @@ public final class FriendAndProfileDialogs {
             actions.onToast(next ? "Đã bật thông báo desktop." : "Đã tắt thông báo desktop.", "info");
         });
 
+        Button radminBtn = settingOptBtn(ZaloIcons.P_LINK, "Mạng & Radmin VPN (Kết nối bạn bè)", false, () -> {
+            modals.closeLayer(lr[0]);
+            actions.onOpenRadminInfo();
+        });
+
         Button logoutBtn = settingOptBtn(ZaloIcons.P_LOGOUT, "Đăng xuất", true, () -> {
             modals.closeLayer(lr[0]);
             actions.onLogout();
         });
 
-        body.getChildren().addAll(accBtn, notifBtn, logoutBtn);
+        body.getChildren().addAll(accBtn, notifBtn, radminBtn, logoutBtn);
 
         Button closeBtn = new Button("Đóng");
         closeBtn.getStyleClass().add("btn-cancel");
         closeBtn.setOnAction(e -> modals.closeLayer(lr[0]));
-        lr[0] = modals.showDialog("Cài đặt", body, closeBtn, 420, 340);
+        lr[0] = modals.showDialog("Cài đặt", body, closeBtn, 430, 390);
+    }
+
+    public static void openRadminNetworkModal(ModalSupport modals, AppState state, ZChatNetworkClient net, Actions actions) {
+        VBox body = new VBox(12);
+        body.setPadding(new Insets(16, 20, 16, 20));
+        final StackPane[] lr = new StackPane[1];
+
+        String curHost = net.getHost();
+        int curPort = net.getPort();
+        boolean isRemote = !RadminNetworkHelper.isOwnLocalIp(curHost);
+        String proto = net.isUsingTls() ? "HTTPS / WSS (TLS)" : "HTTP / WS";
+
+        VBox statusCard = new VBox(4);
+        statusCard.setPadding(new Insets(10, 12, 10, 12));
+        statusCard.setStyle("-fx-background-color: #E5EFFA; -fx-background-radius: 8px; -fx-border-color: #D6DBE1; -fx-border-radius: 8px;");
+        Label roleLbl = styledLbl(isRemote ? "Vai trò: Kết nối tới Host bạn bè qua Radmin/LAN" : "Vai trò: Máy này đang chạy Máy chủ (Host)",
+                "-fx-font-size: 13px; -fx-font-weight: 700; -fx-text-fill: #0052CC;");
+        Label connLbl = styledLbl("Đang kết nối: " + curHost + ":" + curPort + " · " + proto,
+                "-fx-font-size: 12.5px; -fx-text-fill: #191B24;");
+        statusCard.getChildren().addAll(roleLbl, connLbl);
+
+        RadminNetworkHelper.RadminProfileConfig radminCfg = RadminNetworkHelper.loadRadminConfig();
+        String radminIp = RadminNetworkHelper.detectRadminIp();
+        VBox myIpBox = new VBox(6);
+        myIpBox.setPadding(new Insets(10, 12, 10, 12));
+        myIpBox.setStyle("-fx-background-color: #F4F5F7; -fx-background-radius: 8px; -fx-border-color: #D6DBE1; -fx-border-radius: 8px;");
+
+        HBox radminRow = new HBox(8);
+        radminRow.setAlignment(Pos.CENTER_LEFT);
+        Label radminTitle = styledLbl(
+                radminIp.isEmpty()
+                        ? "Mạng " + radminCfg.networkName() + " · Chưa phát hiện Radmin VPN (26.x.x.x)"
+                        : "Mạng " + radminCfg.networkName() + " · IP máy bạn: " + radminIp,
+                "-fx-font-size: 13px; -fx-font-weight: 700; -fx-text-fill: " + (radminIp.isEmpty() ? "#BA1A1A;" : "#191B24;"));
+        HBox.setHgrow(radminTitle, Priority.ALWAYS);
+        radminRow.getChildren().add(radminTitle);
+
+        if (!radminIp.isEmpty()) {
+            Button copyBtn = new Button("Copy IP");
+            copyBtn.getStyleClass().add("btn-primary");
+            copyBtn.setStyle("-fx-padding: 4px 12px; -fx-font-size: 12px;");
+            copyBtn.setOnAction(e -> {
+                ClipboardContent cc = new ClipboardContent();
+                cc.putString(radminIp);
+                Clipboard.getSystemClipboard().setContent(cc);
+                actions.onToast("Đã copy IP Radmin: " + radminIp, "success");
+            });
+            radminRow.getChildren().add(copyBtn);
+        }
+        myIpBox.getChildren().add(radminRow);
+
+        for (RadminNetworkHelper.RadminPeerPreset peer : radminCfg.peers()) {
+            boolean self = RadminNetworkHelper.isOwnLocalIp(peer.ipAddress());
+            HBox peerRow = new HBox(8);
+            peerRow.setAlignment(Pos.CENTER_LEFT);
+            peerRow.setPadding(new Insets(4, 8, 4, 8));
+            peerRow.setStyle("-fx-background-color: #FFFFFF; -fx-background-radius: 6px; -fx-border-color: #E2E5EB; -fx-border-radius: 6px;");
+            Label peerLbl = styledLbl(
+                    peer.machineName() + " · " + peer.ipAddress() + ":" + peer.port()
+                            + (peer.isConfiguredHost() ? " (Host)" : "")
+                            + (self ? " [Máy này]" : ""),
+                    "-fx-font-size: 11.5px; -fx-font-weight: " + (peer.isConfiguredHost() ? "700" : "500") + "; -fx-text-fill: #191B24;");
+            HBox.setHgrow(peerLbl, Priority.ALWAYS);
+            Button pCopy = new Button("Copy");
+            pCopy.getStyleClass().add("btn-soft-blue");
+            pCopy.setStyle("-fx-padding: 2px 8px; -fx-font-size: 11px;");
+            pCopy.setOnAction(ev -> {
+                ClipboardContent cc = new ClipboardContent();
+                cc.putString(peer.ipAddress());
+                Clipboard.getSystemClipboard().setContent(cc);
+                actions.onToast("Đã copy IP " + peer.machineName() + ": " + peer.ipAddress(), "success");
+            });
+            peerRow.getChildren().addAll(peerLbl, pCopy);
+            myIpBox.getChildren().add(peerRow);
+        }
+
+        List<RadminNetworkHelper.NetworkEndpointInfo> endpoints = RadminNetworkHelper.detectActiveIpv4Endpoints();
+        if (!endpoints.isEmpty()) {
+            StringBuilder sb = new StringBuilder("Các địa chỉ IPv4 đang bật: ");
+            for (int i = 0; i < endpoints.size(); i++) {
+                if (i > 0) sb.append(" · ");
+                sb.append(endpoints.get(i).ipAddress()).append(" (").append(endpoints.get(i).interfaceName()).append(")");
+            }
+            Label allIpsLbl = styledLbl(sb.toString(), "-fx-font-size: 11.5px; -fx-text-fill: #5A5E6E;");
+            allIpsLbl.setWrapText(true);
+            myIpBox.getChildren().add(allIpsLbl);
+        }
+
+        HBox fwRow = new HBox(8);
+        fwRow.setAlignment(Pos.CENTER_LEFT);
+        fwRow.setPadding(new Insets(10, 12, 10, 12));
+        fwRow.setStyle("-fx-background-color: #FFFFFF; -fx-background-radius: 8px; -fx-border-color: #D6DBE1; -fx-border-radius: 8px;");
+        boolean fwOk = RadminNetworkHelper.isFirewallRuleConfigured(curPort);
+        Label fwLbl = styledLbl(fwOk
+                ? "Windows Firewall: Đã mở cổng TCP " + curPort + " cho bạn bè vào qua Radmin."
+                : "Windows Firewall: Chưa thấy rule mở cổng " + curPort + " (bạn bè có thể bị chặn).",
+                "-fx-font-size: 12px; -fx-font-weight: 600; -fx-text-fill: " + (fwOk ? "#1F9D55;" : "#B45309;"));
+        fwLbl.setWrapText(true);
+        HBox.setHgrow(fwLbl, Priority.ALWAYS);
+        Button fwBtn = new Button(fwOk ? "Kiểm tra lại" : "Mở Firewall");
+        fwBtn.getStyleClass().add("btn-soft-blue");
+        fwBtn.setStyle("-fx-padding: 5px 10px; -fx-font-size: 12px;");
+        fwBtn.setOnAction(e -> {
+            fwBtn.setDisable(true);
+            fwBtn.setText("Đang mở...");
+            java.util.concurrent.CompletableFuture.supplyAsync(() -> RadminNetworkHelper.launchFirewallRuleInstaller(curPort))
+                    .thenAccept(ok -> javafx.application.Platform.runLater(() -> {
+                        fwBtn.setDisable(false);
+                        boolean nowOk = RadminNetworkHelper.isFirewallRuleConfigured(curPort);
+                        fwLbl.setText(nowOk
+                                ? "Windows Firewall: Đã mở cổng TCP " + curPort + " cho bạn bè vào qua Radmin."
+                                : "Windows Firewall: Chưa xác nhận mở cổng " + curPort + ".");
+                        fwLbl.setStyle("-fx-font-size: 12px; -fx-font-weight: 600; -fx-text-fill: " + (nowOk ? "#1F9D55;" : "#B45309;"));
+                        fwBtn.setText(nowOk ? "Đã mở" : "Thử lại");
+                        if (nowOk) actions.onToast("Đã mở Windows Firewall cổng " + curPort + " cho Radmin VPN!", "success");
+                    }));
+        });
+        fwRow.getChildren().addAll(fwLbl, fwBtn);
+
+        VBox guideBox = new VBox(4);
+        guideBox.setPadding(new Insets(10, 12, 10, 12));
+        guideBox.setStyle("-fx-background-color: #F4F5F7; -fx-background-radius: 8px;");
+        Label gTitle = styledLbl("Hướng dẫn chat với bạn bè qua Radmin VPN:", "-fx-font-size: 12.5px; -fx-font-weight: 700; -fx-text-fill: #191B24;");
+        Label gSteps = styledLbl(
+                "1. Cả bạn và bạn bè bật Radmin VPN và tham gia chung một Network.\n"
+                + "2. Máy làm Host chọn \"Máy này làm Host\", mở Firewall và gửi IP Radmin (" + (radminIp.isEmpty() ? "26.x.x.x" : radminIp) + ") cho bạn bè.\n"
+                + "3. Máy bạn bè mở ZChat -> chọn \"Vào IP Radmin bạn bè\" -> nhập IP trên, bấm Kết nối rồi Đăng ký / Đăng nhập để chat & gửi file!",
+                "-fx-font-size: 12px; -fx-text-fill: #5A5E6E;");
+        gSteps.setWrapText(true);
+        guideBox.getChildren().addAll(gTitle, gSteps);
+
+        body.getChildren().addAll(statusCard, myIpBox, fwRow, guideBox);
+
+        Button closeBtn = new Button("Đóng");
+        closeBtn.getStyleClass().add("btn-cancel");
+        closeBtn.setOnAction(e -> modals.closeLayer(lr[0]));
+        lr[0] = modals.showDialog("Kết nối mạng & Radmin VPN", body, closeBtn, 510, 620);
     }
 
     private static Button settingOptBtn(String iconPath, String label, boolean danger, Runnable onClick) {

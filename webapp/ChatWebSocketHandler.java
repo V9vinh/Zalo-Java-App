@@ -197,8 +197,8 @@ public class ChatWebSocketHandler {
             send(session, ChatMessage.loginResult(false, 0, "Thiếu username hoặc password."));
             return;
         }
-        if (!username.matches("[A-Za-z0-9_]{3,24}")) {
-            send(session, ChatMessage.loginResult(false, 0, "Username phải 3–24 ký tự, chỉ chứa chữ, số, gạch dưới."));
+        if (!username.matches("[A-Za-z0-9_]{2,24}")) {
+            send(session, ChatMessage.loginResult(false, 0, "Username phải 2–24 ký tự, chỉ chứa chữ, số, gạch dưới."));
             return;
         }
         if (!userStore.authenticate(username, password)) {

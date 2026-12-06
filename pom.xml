@@ -69,10 +69,6 @@
         </includes>
       </resource>
       <resource>
-        <directory>${project.basedir}/static</directory>
-        <targetPath>static</targetPath>
-      </resource>
-      <resource>
         <directory>${project.basedir}/desktop/resources</directory>
         <targetPath>desktop</targetPath>
       </resource>
@@ -102,10 +98,18 @@
             <include>webapp/**/*.java</include>
             <include>desktop/**/*.java</include>
           </includes>
-          <excludes>
-            <exclude>webapp/ChatRuntimeConfiguration.java</exclude>
-            <exclude>webapp/WebSocketConfig.java</exclude>
-          </excludes>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>3.4.2</version>
+        <configuration>
+          <archive>
+            <manifest>
+              <mainClass>desktop.ZChatDesktopLauncher</mainClass>
+            </manifest>
+          </archive>
         </configuration>
       </plugin>
     </plugins>

@@ -233,9 +233,14 @@ public class ClientPreferencesStore {
 
     public synchronized String getLastHost() { return data.lastHost == null || data.lastHost.isBlank() ? "localhost" : data.lastHost; }
     public synchronized int getLastPort() { return data.lastPort > 0 ? data.lastPort : 8080; }
+    public synchronized boolean hasExplicitServerChoice() { return data.serverConfiguredExplicitly; }
     public synchronized void saveServerAddress(String host, int port) {
+        saveServerAddress(host, port, data.serverConfiguredExplicitly);
+    }
+    public synchronized void saveServerAddress(String host, int port, boolean explicit) {
         data.lastHost = host;
         data.lastPort = port;
+        if (explicit) data.serverConfiguredExplicitly = true;
         save();
     }
 
@@ -279,6 +284,7 @@ public class ClientPreferencesStore {
         String sessionUser = "";
         String lastHost = "localhost";
         int lastPort = 8080;
+        boolean serverConfiguredExplicitly = false;
         boolean notificationsEnabled = true;
         List<String> recentEmojis = new ArrayList<>();
         List<RecentSearchEntry> recentSearches = new ArrayList<>();

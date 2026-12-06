@@ -69,6 +69,11 @@ public class MessageBubbleFactory {
     private final Popup activeMenuPopup = new Popup();
     private final Popup activeAvatarPopup = new Popup();
     private final Popup activeReactionPopup = new Popup();
+    private javafx.beans.value.ObservableNumberValue containerWidthProp;
+
+    public void bindContainerWidth(javafx.beans.value.ObservableNumberValue widthProp) {
+        this.containerWidthProp = widthProp;
+    }
 
     public interface Actions {
         void onReply(MessageItem msg);
@@ -250,7 +255,12 @@ public class MessageBubbleFactory {
 
         VBox body = new VBox(4);
         body.setAlignment(isMine ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT);
-        body.setMaxWidth(620);
+        if (containerWidthProp != null) {
+            body.maxWidthProperty().bind(javafx.beans.binding.Bindings.max(260,
+                    javafx.beans.binding.Bindings.min(640, javafx.beans.binding.Bindings.multiply(containerWidthProp, 0.80))));
+        } else {
+            body.setMaxWidth(620);
+        }
 
         if ("revoked".equals(msgType)) {
             Label revLbl = new Label("Tin nhắn đã được thu hồi");
@@ -314,7 +324,10 @@ public class MessageBubbleFactory {
             reactTrigger.setGraphic(ZaloIcons.strokeIcon(ZaloIcons.P_THUMB_UP, 13, Color.web("#758398"), 2.0));
             reactTrigger.setVisible(false);
             reactTrigger.setTooltip(new Tooltip("Bày tỏ cảm xúc"));
-            reactTrigger.setOnAction(e -> showReactionPickerPopup(reactTrigger, msg));
+            reactTrigger.setOnAction(e -> {
+                e.consume();
+                showReactionPickerPopup(reactTrigger, msg);
+            });
         }
         StackPane.setAlignment(reactTrigger, Pos.BOTTOM_RIGHT);
         StackPane.setMargin(reactTrigger, new Insets(0, 6, -10, 0));
@@ -330,15 +343,24 @@ public class MessageBubbleFactory {
         if (msg.messageId != null && !state.multiSelectMode) {
             Button replyBtn = circleActionBtn(ZaloIcons.fillIcon(ZaloIcons.P_QUOTE_FILL, 12, Color.web("#4a586e")),
                     "Trả lời");
-            replyBtn.setOnAction(e -> actions.onReply(msg));
+            replyBtn.setOnAction(e -> {
+                e.consume();
+                actions.onReply(msg);
+            });
 
             Button fwdBtn = circleActionBtn(ZaloIcons.fillIcon(ZaloIcons.P_FORWARD_FILL, 12, Color.web("#4a586e")),
                     "Chuyển tiếp");
-            fwdBtn.setOnAction(e -> actions.onForward(List.of(msg)));
+            fwdBtn.setOnAction(e -> {
+                e.consume();
+                actions.onForward(List.of(msg));
+            });
 
             Button moreBtn = circleActionBtn(ZaloIcons.fillIcon(ZaloIcons.P_DOTS_FILL, 12, Color.web("#0068ff")),
                     "Thêm");
-            moreBtn.setOnAction(e -> openMessageMenu(moreBtn, msg, -1, -1));
+            moreBtn.setOnAction(e -> {
+                e.consume();
+                openMessageMenu(moreBtn, msg, -1, -1);
+            });
 
             hoverActions.getChildren().addAll(replyBtn, fwdBtn, moreBtn);
         }
@@ -493,7 +515,12 @@ public class MessageBubbleFactory {
         }
         if (isActiveSearchMatch)
             bubble.getStyleClass().add("msg-bubble-search-match");
-        bubble.setMaxWidth(520);
+        if (containerWidthProp != null) {
+            bubble.maxWidthProperty().bind(javafx.beans.binding.Bindings.max(210,
+                    javafx.beans.binding.Bindings.min(540, javafx.beans.binding.Bindings.multiply(containerWidthProp, 0.68))));
+        } else {
+            bubble.setMaxWidth(520);
+        }
 
         if (replyCard != null)
             bubble.getChildren().add(replyCard);
@@ -528,7 +555,7 @@ public class MessageBubbleFactory {
             }
             if (isLastInGroup) {
                 Label time = new Label(Models.formatTime(msg.timestamp));
-                time.setStyle("-fx-text-fill: #758398; -fx-font-size: 11px;");
+                time.setStyle("-fx-text-fill: #5A5E6E; -fx-font-size: 11px;");
                 meta.getChildren().add(time);
             }
             bubble.getChildren().add(meta);
@@ -588,8 +615,8 @@ public class MessageBubbleFactory {
 
     private void appendSearchHighlightedText(TextFlow flow, String text, String query, boolean isMention) {
         String style = isMention
-                ? "-fx-fill: #0068ff; -fx-font-weight: 600; -fx-font-size: 14px;"
-                : "-fx-fill: #081c36; -fx-font-size: 14px;";
+                ? "-fx-fill: #0052CC; -fx-font-weight: 600; -fx-font-size: 14px;"
+                : "-fx-fill: #191B24; -fx-font-size: 14px;";
         if (query == null || query.isBlank()) {
             ColorEmojiManager.appendTextWithColorEmojis(flow, text, style, 19);
             return;
@@ -743,7 +770,8 @@ public class MessageBubbleFactory {
         // trong ZChat)
         VBox bubble = new VBox(8);
         bubble.getStyleClass().add(isMine ? "zalo-media-bubble-mine" : "zalo-media-bubble-theirs");
-        bubble.setMinWidth(330);
+        bubble.setMinWidth(240);
+        bubble.setPrefWidth(350);
         bubble.setMaxWidth(410);
 
         String ext = Models.getExtension(filename);
@@ -786,11 +814,13 @@ public class MessageBubbleFactory {
 
         VBox infoCol = new VBox(3);
         HBox.setHgrow(infoCol, Priority.ALWAYS);
+        infoCol.setMinWidth(0);
         infoCol.setStyle("-fx-cursor: hand;");
 
         Label nameLbl = new Label(filename);
         nameLbl.setStyle("-fx-font-size: 14px; -fx-font-weight: 700; -fx-text-fill: #081c36;");
-        nameLbl.setMaxWidth(200);
+        nameLbl.setMinWidth(0);
+        nameLbl.setMaxWidth(Double.MAX_VALUE);
 
         HBox subLine = buildCloudStatusLine(fileId, filename, msg.fileSize);
         infoCol.getChildren().addAll(nameLbl, subLine);
@@ -1539,8 +1569,8 @@ public class MessageBubbleFactory {
     private Node buildZaloAudioCard(MessageItem msg, boolean isMine, boolean isLastInGroup) {
         VBox bubble = new VBox(8);
         bubble.getStyleClass().add(isMine ? "zalo-media-bubble-mine" : "zalo-media-bubble-theirs");
-        bubble.setMinWidth(335);
-        bubble.setPrefWidth(365);
+        bubble.setMinWidth(240);
+        bubble.setPrefWidth(350);
         bubble.setMaxWidth(410);
 
         String fileId = Objects.toString(msg.fileId, "");
@@ -1554,10 +1584,12 @@ public class MessageBubbleFactory {
 
         VBox infoCol = new VBox(3);
         HBox.setHgrow(infoCol, Priority.ALWAYS);
+        infoCol.setMinWidth(0);
         infoCol.setStyle("-fx-cursor: hand;");
         Label titleLbl = new Label(filename);
         titleLbl.setStyle("-fx-font-size: 14px; -fx-font-weight: 700; -fx-text-fill: #081c36;");
-        titleLbl.setMaxWidth(210);
+        titleLbl.setMinWidth(0);
+        titleLbl.setMaxWidth(Double.MAX_VALUE);
         HBox subLine = buildCloudStatusLine(fileId, filename, msg.fileSize);
         infoCol.getChildren().addAll(titleLbl, subLine);
 
@@ -1837,21 +1869,20 @@ public class MessageBubbleFactory {
         activeReactionPopup.getContent().setAll(bar);
         javafx.geometry.Bounds b = anchor.localToScreen(anchor.getBoundsInLocal());
         if (b != null)
-            activeReactionPopup.show(anchor, b.getMinX() - 90, b.getMinY() - 48);
+            showPopupAnchored(activeReactionPopup, anchor, b.getMinX() - 90, b.getMinY() - 48);
     }
 
     private void openMessageMenu(Node anchor, MessageItem msg, double screenX, double screenY) {
         closeAllPopups();
-        Conversation conv = state.conversations.get(state.currentConvId);
-        if (conv == null)
-            return;
+        Conversation conv = state.currentConvId != null ? state.conversations.get(state.currentConvId) : null;
 
         boolean isMine = Objects.equals(msg.from, state.username);
         boolean inGroup = state.currentConvId != null && state.currentConvId.startsWith("group:");
         GroupInfo g = inGroup ? state.groups.get(state.currentConvId.substring(6)) : null;
         boolean isGroupOwner = inGroup && g != null && Objects.equals(g.createdBy, state.username);
         boolean canRevoke = isMine || isGroupOwner;
-        boolean isPinned = conv.pinnedMessage != null && Objects.equals(conv.pinnedMessage.messageId, msg.messageId);
+        boolean isPinned = conv != null && conv.pinnedMessage != null
+                && Objects.equals(conv.pinnedMessage.messageId, msg.messageId);
         boolean isStarred = msg.starred;
         boolean hasFile = msg.fileId != null && !msg.fileId.isBlank();
 
@@ -1910,11 +1941,11 @@ public class MessageBubbleFactory {
 
         activeMenuPopup.getContent().setAll(menu);
         if (screenX >= 0 && screenY >= 0) {
-            activeMenuPopup.show(anchor, screenX + 4, screenY + 4);
+            showPopupAnchored(activeMenuPopup, anchor, screenX + 4, screenY + 4);
         } else {
             javafx.geometry.Bounds b = anchor.localToScreen(anchor.getBoundsInLocal());
             if (b != null)
-                activeMenuPopup.show(anchor, isMine ? b.getMinX() - 200 : b.getMaxX() + 6, b.getMinY() - 80);
+                showPopupAnchored(activeMenuPopup, anchor, isMine ? b.getMinX() - 200 : b.getMaxX() + 6, b.getMinY() - 80);
         }
     }
 
@@ -2003,7 +2034,36 @@ public class MessageBubbleFactory {
         activeAvatarPopup.getContent().setAll(menu);
         javafx.geometry.Bounds b = anchor.localToScreen(anchor.getBoundsInLocal());
         if (b != null)
-            activeAvatarPopup.show(anchor, b.getMaxX() + 8, b.getMinY());
+            showPopupAnchored(activeAvatarPopup, anchor, b.getMaxX() + 8, b.getMinY());
+    }
+
+    /**
+     * Neo Popup vào Window thay vì Node hover tạm thời để tránh JavaFX tự đóng
+     * popup khi thanh thao tác nhanh (hoverActions/reactTrigger) bị setVisible(false).
+     */
+    private void showPopupAnchored(Popup popup, Node anchor, double x, double y) {
+        if (anchor == null || anchor.getScene() == null || anchor.getScene().getWindow() == null) {
+            return;
+        }
+        javafx.stage.Window owner = anchor.getScene().getWindow();
+        popup.show(owner, x, y);
+        var screens = javafx.stage.Screen.getScreensForRectangle(x, y, 1, 1);
+        javafx.geometry.Rectangle2D vb = (screens.isEmpty() ? javafx.stage.Screen.getPrimary() : screens.get(0))
+                .getVisualBounds();
+        double w = popup.getWidth();
+        double h = popup.getHeight();
+        double nx = popup.getX();
+        double ny = popup.getY();
+        if (w > 0 && nx + w > vb.getMaxX() - 8)
+            nx = vb.getMaxX() - w - 8;
+        if (nx < vb.getMinX() + 8)
+            nx = vb.getMinX() + 8;
+        if (h > 0 && ny + h > vb.getMaxY() - 8)
+            ny = vb.getMaxY() - h - 8;
+        if (ny < vb.getMinY() + 8)
+            ny = vb.getMinY() + 8;
+        popup.setX(nx);
+        popup.setY(ny);
     }
 
     private Button popBtn(String iconPath, String text, boolean danger, Runnable onClick) {

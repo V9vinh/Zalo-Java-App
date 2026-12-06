@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import desktop.net.LocalServerHost;
+import desktop.net.RadminNetworkHelper;
 import desktop.net.ZChatNetworkClient;
 import desktop.state.AppState;
 import desktop.state.ClientPreferencesStore;
@@ -32,6 +33,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Bộ điều khiển trung tâm của ZChat JavaFX Desktop Client.
@@ -66,7 +68,7 @@ public class ZChatController {
 
     private int reconnectAttempts = 0;
     private Timeline periodicRefreshTimer;
-    private boolean connectingInProgress = false;
+    private final AtomicLong connectEpoch = new AtomicLong(0);
 
     public ZChatController(Stage stage, AppState state, ZChatNetworkClient net, ClientPreferencesStore prefs,
                            LocalServerHost localServer, ModalSupport modals, ToastManager toasts,
@@ -141,6 +143,28 @@ public class ZChatController {
         });
     }
 
+    public void applyResponsiveLayout(double sceneWidth) {
+        if (sceneWidth <= 0) return;
+        boolean compactRail = sceneWidth < 840;
+        boolean compactContent = sceneWidth < 940;
+        leftSidebar.setCompact(compactRail);
+
+        double convW = sceneWidth < 860 ? 254
+                : (sceneWidth < 1120 ? 294 : (sceneWidth >= 1440 ? 360 : 336));
+        convList.setPanelWidth(convW);
+
+        double rightW = sceneWidth < 1020 ? 276 : (sceneWidth >= 1440 ? 344 : 320);
+        rightPanel.setPanelWidth(rightW);
+
+        chatArea.setCompact(compactContent);
+        contactsView.setCompact(compactContent);
+
+        if (sceneWidth < 820 && state.rightPanelOpen) {
+            state.rightPanelOpen = false;
+            updateRightPanelVisibility();
+        }
+    }
+
     public void handleEscapeKey() {
         if (mediaViewer.isVisible()) {
             mediaViewer.close();
@@ -176,27 +200,35 @@ public class ZChatController {
 
     private void connectToServerAsync(String host, int port, Runnable onReady,
                                       java.util.function.Consumer<String> onFailure) {
-        if (connectingInProgress) return;
-        connectingInProgress = true;
+        final long epoch = connectEpoch.incrementAndGet();
         String cleanHost = (host == null || host.isBlank()) ? "localhost" : host.strip();
         int cleanPort = port > 0 ? port : 8080;
+        boolean hostIsSelf = RadminNetworkHelper.isOwnLocalIp(cleanHost);
 
         loginPane.setServerIndicator(false, "Đang kết nối " + cleanHost + ":" + cleanPort + "...");
 
         CompletableFuture.supplyAsync(() -> {
-            if (autoStartServer && LocalServerHost.isLocalHost(cleanHost)
-                    && !LocalServerHost.isPortOpen(cleanHost, cleanPort, 450)) {
-                Platform.runLater(() -> loginPane.setServerIndicator(false,
-                        "Đang khởi động máy chủ ZaloChat tại cổng " + cleanPort + "..."));
+            if (epoch != connectEpoch.get()) return false;
+            if (!hostIsSelf && localServer.isStartedByUs()) {
+                localServer.shutdown();
+            }
+            if (autoStartServer && hostIsSelf
+                    && !LocalServerHost.isPortOpen("127.0.0.1", cleanPort, 450)) {
+                Platform.runLater(() -> {
+                    if (epoch == connectEpoch.get()) {
+                        loginPane.setServerIndicator(false, "Đang khởi động Host tại cổng " + cleanPort + "...");
+                    }
+                });
                 boolean started = localServer.ensureLocalServerRunningIfNeeded(cleanHost, cleanPort);
                 if (!started) {
                     throw new RuntimeException("Không thể khởi động máy chủ nội bộ tại cổng " + cleanPort);
                 }
             }
+            if (epoch != connectEpoch.get()) return false;
             net.connect(cleanHost, cleanPort).join();
             return true;
         }).whenComplete((ok, ex) -> Platform.runLater(() -> {
-            connectingInProgress = false;
+            if (epoch != connectEpoch.get()) return;
             if (ex != null) {
                 Throwable root = ex.getCause() != null ? ex.getCause() : ex;
                 String msg = Objects.toString(root.getMessage(), "Không thể kết nối máy chủ.");
@@ -269,6 +301,7 @@ public class ZChatController {
                 if (net.isConnected() && Objects.equals(net.getHost(), host) && net.getPort() == port) {
                     sendLogin.run();
                 } else {
+                    state.resumingSession = false;
                     net.close(true);
                     connectToServerAsync(host, port, sendLogin, err -> {
                         loginPane.setLoginBusy(false, "Đăng nhập");
@@ -292,6 +325,7 @@ public class ZChatController {
                 if (net.isConnected() && Objects.equals(net.getHost(), host) && net.getPort() == port) {
                     sendReg.run();
                 } else {
+                    state.resumingSession = false;
                     net.close(true);
                     connectToServerAsync(host, port, sendReg, err -> {
                         loginPane.setRegisterBusy(false, "Tạo tài khoản");
@@ -305,6 +339,17 @@ public class ZChatController {
                 state.resumingSession = false;
                 prefs.clearSession();
                 loginPane.showLoginFormMode();
+            }
+
+            @Override
+            public void onConnectServer(String host, int port) {
+                loginPane.setError("");
+                state.resumingSession = false;
+                net.close(true);
+                connectToServerAsync(host, port, () -> {
+                    prefs.saveServerAddress(net.getHost(), net.getPort(), true);
+                    loginPane.setError("");
+                }, err -> loginPane.setError(err));
             }
         };
     }
@@ -1441,8 +1486,49 @@ public class ZChatController {
             }
 
             @Override
+            public void onOpenRadminInfo() {
+                FriendAndProfileDialogs.openRadminNetworkModal(modals, state, net, dialogActions);
+            }
+
+            @Override
             public void onLogout() {
                 performLogout();
+            }
+
+            @Override
+            public void onOpenCloud() {
+                Optional<Conversation> cloud = state.conversations.values().stream()
+                        .filter(c -> "My Documents".equalsIgnoreCase(c.name)
+                                || ("dm".equals(c.type) && Objects.equals(state.username, c.name)))
+                        .findFirst();
+                if (cloud.isPresent()) {
+                    selectConversation(cloud.get().id);
+                } else {
+                    toasts.show("My Documents sẽ hiển thị khi có tin nhắn lưu trữ", "info");
+                }
+            }
+
+            @Override
+            public void onOpenFilesTool() {
+                if (state.currentConvId != null && state.conversations.containsKey(state.currentConvId)) {
+                    state.rightPanelOpen = true;
+                    state.rightPanelView = "info";
+                    showMainPanel("chats");
+                } else {
+                    onOpenCloud();
+                }
+            }
+
+            @Override
+            public void onOpenCaptureTool() {
+                convList.focusSearch();
+            }
+
+            @Override
+            public void onOpenWorkTool() {
+                state.contactsSubView = "groups";
+                convList.updateContactsNavSelection("groups");
+                showMainPanel("contacts");
             }
         };
     }
@@ -1499,6 +1585,16 @@ public class ZChatController {
             @Override
             public void onCancelFriendRequest(String requestId, String receiver) {
                 cancelFriendRequest(requestId, receiver);
+            }
+
+            @Override
+            public void onMarkAllRead() {
+                for (Conversation c : state.conversations.values()) {
+                    c.unread = 0;
+                }
+                updateUnreadTotalBadges();
+                convList.renderConversationList();
+                toasts.show("Đã đánh dấu tất cả là đã đọc", "success");
             }
         };
     }
@@ -2235,6 +2331,11 @@ public class ZChatController {
             @Override
             public void onForwardMessages(List<MessageItem> messages, List<String> targetConvIds, String note) {
                 forwardMessages(messages, targetConvIds, note);
+            }
+
+            @Override
+            public void onOpenRadminInfo() {
+                FriendAndProfileDialogs.openRadminNetworkModal(modals, state, net, dialogActions);
             }
 
             @Override

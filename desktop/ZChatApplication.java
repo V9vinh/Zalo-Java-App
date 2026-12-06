@@ -1,6 +1,7 @@
 package desktop;
 
 import desktop.net.LocalServerHost;
+import desktop.net.RadminNetworkHelper;
 import desktop.net.ZChatNetworkClient;
 import desktop.state.AppState;
 import desktop.state.ClientPreferencesStore;
@@ -51,8 +52,15 @@ public class ZChatApplication extends Application {
         ClientPreferencesStore prefs = new ClientPreferencesStore(explicitProfile);
         prefs.load();
 
-        String initialHost = (overrideHost != null && !overrideHost.isBlank()) ? overrideHost : prefs.getLastHost();
-        int initialPort = overridePort > 0 ? overridePort : prefs.getLastPort();
+        String initialHost = (overrideHost != null && !overrideHost.isBlank())
+                ? overrideHost
+                : RadminNetworkHelper.resolveInitialHost(prefs.getLastHost(), prefs.hasExplicitServerChoice());
+        int initialPort = overridePort > 0
+                ? overridePort
+                : (overrideHost == null && !prefs.hasExplicitServerChoice()
+                        && !LocalServerHost.isLocalHost(initialHost)
+                        ? RadminNetworkHelper.loadRadminConfig().hostPort()
+                        : prefs.getLastPort());
 
         ZChatNetworkClient net = new ZChatNetworkClient();
         LocalServerHost localServer = new LocalServerHost();
@@ -120,6 +128,8 @@ public class ZChatApplication extends Application {
         if (cssUrl != null) {
             scene.getStylesheets().add(cssUrl.toExternalForm());
         }
+        scene.widthProperty().addListener((obs, oldW, newW) -> controller.applyResponsiveLayout(newW.doubleValue()));
+        controller.applyResponsiveLayout(1280);
 
         scene.addEventFilter(KeyEvent.KEY_PRESSED, ev -> {
             if (ev.getCode() == KeyCode.ESCAPE) {
@@ -137,8 +147,9 @@ public class ZChatApplication extends Application {
         });
 
         primaryStage.setTitle("ZChat Desktop");
-        primaryStage.setMinWidth(900);
-        primaryStage.setMinHeight(620);
+        primaryStage.getIcons().add(createAppIcon());
+        primaryStage.setMinWidth(740);
+        primaryStage.setMinHeight(560);
         primaryStage.setScene(scene);
         primaryStage.setOnCloseRequest(e -> controller.shutdown());
         primaryStage.show();
@@ -151,5 +162,20 @@ public class ZChatApplication extends Application {
         if (controller != null) {
             controller.shutdown();
         }
+    }
+
+    private javafx.scene.image.WritableImage createAppIcon() {
+        javafx.scene.canvas.Canvas canvas = new javafx.scene.canvas.Canvas(64, 64);
+        var g = canvas.getGraphicsContext2D();
+        g.setFill(javafx.scene.paint.Color.web("#0068ff"));
+        g.fillOval(2, 2, 60, 60);
+        g.setFill(javafx.scene.paint.Color.WHITE);
+        g.setFont(javafx.scene.text.Font.font("Segoe UI", javafx.scene.text.FontWeight.BOLD, 36));
+        g.setTextAlign(javafx.scene.text.TextAlignment.CENTER);
+        g.setTextBaseline(javafx.geometry.VPos.CENTER);
+        g.fillText("Z", 32, 33);
+        javafx.scene.SnapshotParameters sp = new javafx.scene.SnapshotParameters();
+        sp.setFill(javafx.scene.paint.Color.TRANSPARENT);
+        return canvas.snapshot(sp, null);
     }
 }

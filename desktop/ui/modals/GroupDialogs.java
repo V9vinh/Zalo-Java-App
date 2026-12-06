@@ -42,12 +42,12 @@ public final class GroupDialogs {
 
         HBox nameRow = new HBox(12);
         nameRow.setAlignment(Pos.CENTER_LEFT);
-        StackPane camIcon = new StackPane(ZaloIcons.strokeIcon(ZaloIcons.P_CAMERA, 20, Color.web("#52627a"), 1.8));
-        camIcon.setMinSize(44, 44);
-        camIcon.setMaxSize(44, 44);
-        camIcon.setStyle("-fx-background-color: #f4f6f9; -fx-border-color: #d7dfec; -fx-border-radius: 999px; -fx-background-radius: 999px;");
+        StackPane camIcon = new StackPane(ZaloIcons.strokeIcon(ZaloIcons.P_CAMERA, 20, Color.web("#5A5E6E"), 1.8));
+        camIcon.setMinSize(46, 46);
+        camIcon.setMaxSize(46, 46);
+        camIcon.setStyle("-fx-background-color: #F4F5F7; -fx-border-color: #D6DBE1; -fx-border-radius: 999px; -fx-background-radius: 999px;");
         TextField groupNameInput = new TextField();
-        groupNameInput.getStyleClass().add("z-input");
+        groupNameInput.getStyleClass().add("z-line-input");
         groupNameInput.setPromptText("Nhập tên nhóm...");
         HBox.setHgrow(groupNameInput, Priority.ALWAYS);
         nameRow.getChildren().addAll(camIcon, groupNameInput);
