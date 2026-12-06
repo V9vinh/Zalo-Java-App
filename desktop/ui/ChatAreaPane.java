@@ -91,6 +91,8 @@ public class ChatAreaPane extends StackPane {
     private final HBox multiSelectBar = new HBox(10);
     private final VBox composerShell = new VBox(3);
     private final HBox replyPreviewBar = new HBox(10);
+    private final HBox emojiPreviewBar = new HBox(8);
+    private final javafx.scene.text.TextFlow emojiPreviewFlow = new javafx.scene.text.TextFlow();
     private final HBox composerToolbar = new HBox(5);
     private final Button attachBtn = new Button();
     private final Button micBtn = new Button();
@@ -517,12 +519,26 @@ public class ChatAreaPane extends StackPane {
         replyPreviewBar.setVisible(false);
         replyPreviewBar.setManaged(false);
 
+        // Live color-emoji preview strip (renders full-color Twemoji above TextArea when typing emojis)
+        emojiPreviewBar.setAlignment(Pos.CENTER_LEFT);
+        emojiPreviewBar.setPadding(new Insets(5, 16, 4, 16));
+        emojiPreviewBar.setStyle("-fx-background-color: #FAFBFD; -fx-border-color: #EAEDF0; -fx-border-width: 0 0 1px 0;");
+        Label emPrevLbl = new Label("Emoji:");
+        emPrevLbl.setStyle("-fx-font-size: 11.5px; -fx-font-weight: 600; -fx-text-fill: #727687;");
+        emojiPreviewFlow.setLineSpacing(2);
+        HBox.setHgrow(emojiPreviewFlow, Priority.ALWAYS);
+        emojiPreviewBar.getChildren().addAll(emPrevLbl, emojiPreviewFlow);
+        emojiPreviewBar.setVisible(false);
+        emojiPreviewBar.setManaged(false);
+
         // Input row
         HBox inputRow = new HBox(8);
         inputRow.setAlignment(Pos.CENTER_LEFT);
         inputRow.setPadding(new Insets(10, 16, 10, 16));
 
-        replyMentionLbl.setStyle("-fx-text-fill: #0052CC; -fx-font-size: 14px; -fx-font-weight: 500; -fx-cursor: hand;");
+        replyMentionChip.setAlignment(Pos.CENTER);
+        replyMentionChip.setStyle("-fx-background-color: #E5EFFA; -fx-background-radius: 6px; -fx-padding: 3px 8px;");
+        replyMentionLbl.setStyle("-fx-text-fill: #0052CC; -fx-font-size: 13.5px; -fx-font-weight: 600; -fx-cursor: hand;");
         Tooltip.install(replyMentionLbl, new Tooltip("Bấm để bỏ @nhắc tên"));
         replyMentionChip.getChildren().add(replyMentionLbl);
         replyMentionChip.setOnMouseClicked(e -> clearReplyMention());
@@ -554,7 +570,7 @@ public class ChatAreaPane extends StackPane {
         sendBtn.setOnAction(e -> sendMessage());
 
         inputRow.getChildren().addAll(replyMentionChip, messageInput, inlineEmojiBtn, quickLikeBtn, sendBtn);
-        composerShell.getChildren().addAll(composerToolbar, replyPreviewBar, inputRow);
+        composerShell.getChildren().addAll(composerToolbar, replyPreviewBar, emojiPreviewBar, inputRow);
 
         inputBar.getChildren().addAll(typingIndicator, uploadProgressBar, recordingBar, multiSelectBar, composerShell);
 
@@ -562,6 +578,7 @@ public class ChatAreaPane extends StackPane {
         messageInput.textProperty().addListener((o, oldVal, newVal) -> {
             updateComposerHeight();
             updateComposerActionBtn();
+            updateEmojiPreviewBar(newVal);
             handleTypingNotify();
             handleMentionAutocomplete();
         });
@@ -704,6 +721,19 @@ public class ChatAreaPane extends StackPane {
         renderMessages(true);
         renderMultiSelectBar();
         messageInput.requestFocus();
+    }
+
+    private void updateEmojiPreviewBar(String text) {
+        if (text == null || text.isEmpty() || !ColorEmojiManager.containsEmoji(text)) {
+            emojiPreviewFlow.getChildren().clear();
+            emojiPreviewBar.setVisible(false);
+            emojiPreviewBar.setManaged(false);
+            return;
+        }
+        emojiPreviewFlow.getChildren().clear();
+        ColorEmojiManager.appendTextWithColorEmojis(emojiPreviewFlow, text, "-fx-fill: #191B24; -fx-font-size: 14px;", 20);
+        emojiPreviewBar.setVisible(true);
+        emojiPreviewBar.setManaged(true);
     }
 
     public void updateHeaderStatus() {

@@ -87,6 +87,8 @@ public final class ZaloIcons {
     public static final String P_SETTINGS = "M12 9 A3 3 0 1 1 11.99 9 Z M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z";
     public static final String P_LOGOUT = "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4 M16 17l5-5-5-5 M21 12H9";
     public static final String P_SEARCH = "M11 3 A8 8 0 1 1 10.99 3 Z M21 21l-4.35-4.35";
+    public static final String P_CHECK_SINGLE = "M20 6L9 17l-5-5";
+    public static final String P_CHECK_DOUBLE = "M18 6L7 17l-5-5 M22 10l-7.5 7.5L13 16";
     public static final String P_PANEL_RIGHT = "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M15 3v18";
     public static final String P_EMOJI = "M12 2 A10 10 0 1 1 11.99 2 Z M8 14s1.5 2 4 2 4-2 4-2 M9 9h.01 M15 9h.01";
     public static final String P_IMAGE = "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M8.5 7 A1.5 1.5 0 1 1 8.49 7 Z M21 15l-5-5L5 21";

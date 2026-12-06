@@ -69,6 +69,7 @@ public class ZChatController {
     private int reconnectAttempts = 0;
     private Timeline periodicRefreshTimer;
     private PauseTransition hostWaitRetryTimer;
+    private volatile boolean authRequestInFlight = false;
     private final AtomicLong connectEpoch = new AtomicLong(0);
 
     public ZChatController(Stage stage, AppState state, ZChatNetworkClient net, ClientPreferencesStore prefs,
@@ -240,13 +241,15 @@ public class ZChatController {
                 String msg = Objects.toString(root.getMessage(), "Không thể kết nối máy chủ.");
                 if (!hostIsSelf && state.username == null) {
                     loginPane.setServerIndicator(false, "Đang chờ Host " + cleanHost + ":" + cleanPort + "...");
-                    hostWaitRetryTimer = new PauseTransition(Duration.seconds(3));
-                    hostWaitRetryTimer.setOnFinished(ev -> {
-                        if (epoch == connectEpoch.get() && state.username == null && !net.isConnected()) {
-                            connectToServerAsync(cleanHost, cleanPort, null, null);
-                        }
-                    });
-                    hostWaitRetryTimer.play();
+                    if (!authRequestInFlight) {
+                        hostWaitRetryTimer = new PauseTransition(Duration.seconds(3));
+                        hostWaitRetryTimer.setOnFinished(ev -> {
+                            if (epoch == connectEpoch.get() && !authRequestInFlight && state.username == null && !net.isConnected()) {
+                                connectToServerAsync(cleanHost, cleanPort, null, null);
+                            }
+                        });
+                        hostWaitRetryTimer.play();
+                    }
                 } else {
                     loginPane.setServerIndicator(false, "Mất kết nối (" + cleanHost + ":" + cleanPort + ")");
                 }
@@ -313,6 +316,7 @@ public class ZChatController {
             @Override
             public void onLogin(String username, String password, String host, int port) {
                 loginPane.setError("");
+                authRequestInFlight = true;
                 loginPane.setLoginBusy(true, "Đang đăng nhập...");
                 Runnable sendLogin = () -> {
                     Map<String, Object> req = new LinkedHashMap<>();
@@ -327,6 +331,7 @@ public class ZChatController {
                     state.resumingSession = false;
                     net.close(true);
                     connectToServerAsync(host, port, sendLogin, err -> {
+                        authRequestInFlight = false;
                         loginPane.setLoginBusy(false, "Đăng nhập");
                         loginPane.setError(err);
                     });
@@ -336,6 +341,7 @@ public class ZChatController {
             @Override
             public void onRegister(String username, String phone, String password, String host, int port) {
                 loginPane.setError("");
+                authRequestInFlight = true;
                 loginPane.setRegisterBusy(true, "Đang đăng ký...");
                 Runnable sendReg = () -> {
                     Map<String, Object> req = new LinkedHashMap<>();
@@ -351,7 +357,8 @@ public class ZChatController {
                     state.resumingSession = false;
                     net.close(true);
                     connectToServerAsync(host, port, sendReg, err -> {
-                        loginPane.setRegisterBusy(false, "Tạo tài khoản");
+                        authRequestInFlight = false;
+                        loginPane.setRegisterBusy(false, "Tạo tài khoản mới");
                         loginPane.setError(err);
                     });
                 }
@@ -593,8 +600,9 @@ public class ZChatController {
             case "error" -> {
                 String err = firstNonBlank(str(msg, "content"), "Đã xảy ra lỗi từ máy chủ.");
                 if (state.username == null) {
+                    authRequestInFlight = false;
                     loginPane.setLoginBusy(false, "Đăng nhập");
-                    loginPane.setRegisterBusy(false, "Tạo tài khoản");
+                    loginPane.setRegisterBusy(false, "Tạo tài khoản mới");
                     loginPane.setError(err);
                 } else {
                     toasts.show(err, "error");
@@ -607,6 +615,7 @@ public class ZChatController {
     }
 
     private void handleLoginResult(JsonObject msg) {
+        authRequestInFlight = false;
         boolean success = bool(msg, "success", false);
         loginPane.setLoginBusy(false, "Đăng nhập");
         if (!success) {
@@ -643,8 +652,9 @@ public class ZChatController {
     }
 
     private void handleRegisterResult(JsonObject msg) {
+        authRequestInFlight = false;
         boolean success = bool(msg, "success", false);
-        loginPane.setRegisterBusy(false, "Tạo tài khoản");
+        loginPane.setRegisterBusy(false, "Tạo tài khoản mới");
         if (success) {
             if (loginPane.isRegisterMode()) loginPane.toggleAuthMode();
             loginPane.setError("");

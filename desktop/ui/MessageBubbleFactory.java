@@ -242,11 +242,15 @@ public class MessageBubbleFactory {
                 boolean isLeader = inGroup && groupObj != null && Objects.equals(groupObj.createdBy, msg.from)
                         && groupObj.getSetting("highlightOwnerMsg", true);
                 StackPane av = ZaloIcons.createUserAvatar(msg.from, 34, state, net, false, isLeader);
-                if (inGroup && msg.from != null && !msg.from.isBlank()) {
+                if (msg.from != null && !msg.from.isBlank()) {
                     av.setStyle(av.getStyle() + "; -fx-cursor: hand;");
                     av.setOnMouseClicked(e -> {
                         e.consume();
-                        openAvatarPopover(av, msg.from, groupObj != null ? groupObj.id : "");
+                        if (e.getButton() == MouseButton.SECONDARY && inGroup) {
+                            openAvatarPopover(av, msg.from, groupObj != null ? groupObj.id : "");
+                        } else if (e.getButton() == MouseButton.PRIMARY) {
+                            actions.onOpenProfile(msg.from);
+                        }
                     });
                 }
                 avatarNode = av;
@@ -404,7 +408,7 @@ public class MessageBubbleFactory {
         if (msg.messageId != null && msg.reactions != null && !msg.reactions.isEmpty()) {
             HBox reactionPills = buildReactionPills(msg);
             if (reactionPills != null) {
-                VBox.setMargin(reactionPills, new Insets(6, isMine ? 24 : 0, 0, 0));
+                VBox.setMargin(reactionPills, new Insets(2, isMine ? 32 : 0, 0, isMine ? 0 : 4));
                 body.getChildren().add(reactionPills);
             }
         }
@@ -432,8 +436,14 @@ public class MessageBubbleFactory {
                     isSeen = convObj.peerLastReadAt.compareTo(msg.timestamp) >= 0;
                 }
             }
-            Label delivLbl = new Label(isSeen ? "✓✓ Đã xem" : (peerOnline ? "✓✓ Đã nhận" : "✓ Đã gửi"));
+            Label delivLbl = new Label(isSeen ? "Đã xem" : (peerOnline ? "Đã nhận" : "Đã gửi"));
             delivLbl.setId("delivery-status-pill");
+            delivLbl.setGraphic(ZaloIcons.strokeIcon(
+                    (isSeen || peerOnline) ? ZaloIcons.P_CHECK_DOUBLE : ZaloIcons.P_CHECK_SINGLE,
+                    13, Color.WHITE, 2.2));
+            delivLbl.setGraphicTextGap(4);
+            delivLbl.setContentDisplay(ContentDisplay.LEFT);
+            delivLbl.setAlignment(Pos.CENTER);
             delivLbl.getStyleClass().add(isSeen ? "msg-seen-pill" : "msg-delivered-pill");
             VBox.setMargin(delivLbl, new Insets(4, 0, 0, 0));
             body.getChildren().add(delivLbl);
@@ -1820,7 +1830,10 @@ public class MessageBubbleFactory {
 
         HBox bar = new HBox(4);
         bar.getStyleClass().add("msg-reactions-bar");
-        bar.setAlignment(Pos.CENTER_LEFT);
+        bar.setAlignment(Pos.CENTER);
+        bar.setMinWidth(Region.USE_PREF_SIZE);
+        bar.setPrefWidth(Region.USE_COMPUTED_SIZE);
+        bar.setMaxWidth(Region.USE_PREF_SIZE);
         for (Map.Entry<String, Integer> e : counts.entrySet()) {
             boolean isMineR = e.getKey().equals(myEmoji);
             HBox item = new HBox(3);

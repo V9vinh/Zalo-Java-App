@@ -266,11 +266,7 @@ public final class FriendAndProfileDialogs {
         activeProfileContent = content;
         activeProfileBackBtn = backBtn;
 
-        String title = Objects.equals(username, state.username)
-                ? "Thông tin tài khoản"
-                : "Thông tin tài khoản · " + username;
-
-        StackPane layer = modals.showCustomHeaderDialog(title, backBtn, content, null, 450, 650);
+        StackPane layer = modals.showCustomHeaderDialog("Thông tin tài khoản", backBtn, content, null, 450, 650);
         activeProfileLayer = layer;
         if (layer.getChildren().get(0) instanceof VBox card
                 && card.getChildren().get(0) instanceof HBox hdr
@@ -365,7 +361,7 @@ public final class FriendAndProfileDialogs {
             activeProfileBackBtn.setManaged(false);
         }
         if (activeProfileTitleLbl != null) {
-            activeProfileTitleLbl.setText(own ? "Thông tin tài khoản" : "Thông tin tài khoản · " + p.username);
+            activeProfileTitleLbl.setText("Thông tin tài khoản");
         }
 
         VBox root = new VBox();
@@ -374,12 +370,16 @@ public final class FriendAndProfileDialogs {
         coverPane.setPrefHeight(155);
         coverPane.setMaxHeight(155);
         coverPane.setStyle("-fx-background-color: linear-gradient(to bottom right, #cce0ff, #e5efff);");
+        javafx.scene.shape.Rectangle coverClip = new javafx.scene.shape.Rectangle();
+        coverClip.widthProperty().bind(coverPane.widthProperty());
+        coverClip.heightProperty().bind(coverPane.heightProperty());
+        coverPane.setClip(coverClip);
         if (p.coverPath != null && !p.coverPath.isBlank()) {
             net.loadImage(p.coverPath).thenAccept(img -> {
                 if (img != null && !img.isError()) {
                     javafx.application.Platform.runLater(() -> {
                         ImageView iv = new ImageView(img);
-                        iv.setFitWidth(448);
+                        iv.fitWidthProperty().bind(coverPane.widthProperty());
                         iv.setFitHeight(155);
                         iv.setPreserveRatio(false);
                         coverPane.getChildren().add(0, iv);
@@ -436,58 +436,61 @@ public final class FriendAndProfileDialogs {
         headRow.getChildren().addAll(avWrap, nameLine);
         root.getChildren().addAll(coverPane, headRow);
 
-        // Actions for another user
+        // Actions for another user (Zalo PC 50/50 split buttons)
         if (!own) {
-            HBox relRow = new HBox(8);
-            relRow.setPadding(new Insets(0, 18, 12, 18));
+            HBox relRow = new HBox(10);
+            relRow.setPadding(new Insets(0, 18, 14, 18));
             AppState.RelationshipInfo relInfo = state.getRelationshipWith(p.username);
             Button relBtn = new Button();
+            relBtn.setMaxWidth(Double.MAX_VALUE);
+            relBtn.setPrefHeight(36);
+            HBox.setHgrow(relBtn, Priority.ALWAYS);
+            String grayActionStyle = "-fx-background-color: #EAEDF0; -fx-text-fill: #191B24; -fx-font-size: 13.5px; -fx-font-weight: 700; -fx-background-radius: 6px; -fx-cursor: hand;";
             switch (relInfo.rel()) {
                 case "friend" -> {
                     relBtn.setText("Hủy kết bạn");
-                    relBtn.getStyleClass().add("btn-cancel");
+                    relBtn.setStyle(grayActionStyle);
                     relBtn.setOnAction(e -> actions.onConfirmUnfriend(p.username));
                 }
                 case "pending_sent" -> {
                     relBtn.setText("Hủy lời mời");
-                    relBtn.getStyleClass().add("btn-cancel");
+                    relBtn.setStyle(grayActionStyle);
                     relBtn.setOnAction(e -> actions.onCancelFriendRequest(relInfo.requestId(), p.username));
                 }
                 case "pending_received" -> {
                     relBtn.setText("Chấp nhận");
-                    relBtn.setStyle("-fx-background-color: #2ecc71; -fx-text-fill: #fff; -fx-font-weight: 700; -fx-background-radius: 8px; -fx-padding: 8px 14px; -fx-cursor: hand;");
+                    relBtn.setStyle("-fx-background-color: #1F9D55; -fx-text-fill: #FFFFFF; -fx-font-size: 13.5px; -fx-font-weight: 700; -fx-background-radius: 6px; -fx-cursor: hand;");
                     relBtn.setOnAction(e -> actions.onAcceptFriendRequest(relInfo.requestId(), p.username));
                 }
                 default -> {
-                    relBtn.setText("+ Kết bạn");
-                    relBtn.getStyleClass().add("btn-primary");
+                    relBtn.setText("Kết bạn");
+                    relBtn.setStyle(grayActionStyle);
                     relBtn.setOnAction(e -> actions.onSendFriendRequest(p.username));
                 }
             }
             Button chatBtn = new Button("Nhắn tin");
-            chatBtn.getStyleClass().add("btn-primary");
+            chatBtn.setMaxWidth(Double.MAX_VALUE);
+            chatBtn.setPrefHeight(36);
+            HBox.setHgrow(chatBtn, Priority.ALWAYS);
+            chatBtn.setStyle("-fx-background-color: #E5EFFA; -fx-text-fill: #0052CC; -fx-font-size: 13.5px; -fx-font-weight: 700; -fx-background-radius: 6px; -fx-cursor: hand;");
             chatBtn.setOnAction(e -> {
                 modals.closeLayer(activeProfileLayer);
                 actions.onStartChat(p.username);
             });
-            boolean blocked = state.blockedUsers.contains(p.username);
-            Button blockBtn = new Button(blocked ? "Gỡ chặn" : "Chặn");
-            blockBtn.getStyleClass().add("btn-cancel");
-            blockBtn.setOnAction(e -> actions.onToggleBlockUser(p.username, blocked));
-            relRow.getChildren().addAll(relBtn, chatBtn, blockBtn);
+            relRow.getChildren().addAll(relBtn, chatBtn);
             root.getChildren().add(relRow);
         }
 
         // Info section
         VBox infoSec = new VBox(10);
         infoSec.setPadding(new Insets(14, 18, 14, 18));
-        infoSec.setStyle("-fx-border-color: #eef0f4; -fx-border-width: 6px 0 0 0;");
+        infoSec.setStyle("-fx-border-color: #F4F5F7; -fx-border-width: 6px 0 0 0;");
         infoSec.getChildren().add(styledLbl("Thông tin cá nhân", "-fx-font-size: 14px; -fx-font-weight: 700; -fx-text-fill: #081c36;"));
 
         GridPane kv = new GridPane();
         kv.setHgap(12);
         kv.setVgap(8);
-        ColumnConstraints c1 = new ColumnConstraints(96);
+        ColumnConstraints c1 = new ColumnConstraints(104);
         ColumnConstraints c2 = new ColumnConstraints();
         c2.setHgrow(Priority.ALWAYS);
         kv.getColumnConstraints().addAll(c1, c2);
@@ -501,11 +504,13 @@ public final class FriendAndProfileDialogs {
         String statusStr = own ? "● Đang hoạt động"
                 : Models.formatPresenceStatus(p.username, isOnline, state.lastSeenMap.getOrDefault(p.username, p.lastSeen));
 
-        kv.addRow(0, styledLbl("Tiểu sử", "-fx-text-fill: #758398;"),
+        kv.addRow(0, styledLbl("Tên đăng nhập", "-fx-text-fill: #758398;"),
+                styledLbl(p.username, "-fx-text-fill: #081c36; -fx-font-weight: 600;"));
+        kv.addRow(1, styledLbl("Tiểu sử", "-fx-text-fill: #758398;"),
                 styledLbl(p.bio != null && !p.bio.isBlank() ? p.bio : "Chưa có tiểu sử", "-fx-text-fill: #081c36;"));
-        kv.addRow(1, styledLbl("Điện thoại", "-fx-text-fill: #758398;"),
+        kv.addRow(2, styledLbl("Điện thoại", "-fx-text-fill: #758398;"),
                 styledLbl(phoneStr, "-fx-text-fill: #081c36;"));
-        kv.addRow(2, styledLbl("Trạng thái", "-fx-text-fill: #758398;"),
+        kv.addRow(3, styledLbl("Trạng thái", "-fx-text-fill: #758398;"),
                 styledLbl(statusStr, "-fx-font-weight: 600; -fx-text-fill: " + (isOnline ? "#1f9d55;" : "#758398;")));
         infoSec.getChildren().add(kv);
 
@@ -518,6 +523,91 @@ public final class FriendAndProfileDialogs {
                 renderProfileContent(modals, state, net, actions);
             });
             infoSec.getChildren().add(updBtn);
+        }
+
+        // Shared photos section (Zalo PC "Hình ảnh")
+        VBox photosSec = new VBox(10);
+        photosSec.setPadding(new Insets(14, 18, 14, 18));
+        photosSec.setStyle("-fx-border-color: #F4F5F7; -fx-border-width: 6px 0 0 0;");
+        photosSec.getChildren().add(styledLbl("Hình ảnh", "-fx-font-size: 14px; -fx-font-weight: 700; -fx-text-fill: #081c36;"));
+
+        List<String> sharedImgIds = new ArrayList<>();
+        Models.Conversation dmConv = state.conversations.get("dm:" + p.username);
+        if (dmConv != null && dmConv.messages != null) {
+            for (int idx = dmConv.messages.size() - 1; idx >= 0 && sharedImgIds.size() < 4; idx--) {
+                Models.MessageItem m = dmConv.messages.get(idx);
+                if (!"revoked".equalsIgnoreCase(m.type) && Models.isImageMsg(m) && m.fileId != null && !m.fileId.isBlank()) {
+                    sharedImgIds.add(m.fileId);
+                }
+            }
+        }
+        for (PostInfo post : posts) {
+            if (sharedImgIds.size() >= 4) break;
+            if (post.imageFileId != null && !post.imageFileId.isBlank() && !sharedImgIds.contains(post.imageFileId)) {
+                sharedImgIds.add(post.imageFileId);
+            }
+        }
+        if (sharedImgIds.isEmpty()) {
+            Label noImgLbl = styledLbl("Chưa có ảnh nào được chia sẻ", "-fx-font-size: 12.5px; -fx-text-fill: #758398;");
+            noImgLbl.setMaxWidth(Double.MAX_VALUE);
+            noImgLbl.setAlignment(Pos.CENTER);
+            noImgLbl.setPadding(new Insets(12, 0, 12, 0));
+            photosSec.getChildren().add(noImgLbl);
+        } else {
+            HBox thumbRow = new HBox(6);
+            thumbRow.setAlignment(Pos.CENTER_LEFT);
+            for (String fId : sharedImgIds) {
+                StackPane thumbBox = new StackPane();
+                thumbBox.setMinSize(92, 74);
+                thumbBox.setPrefSize(92, 74);
+                thumbBox.setMaxSize(92, 74);
+                thumbBox.setStyle("-fx-background-color: #EAEDF0; -fx-background-radius: 6px;");
+                javafx.scene.shape.Rectangle clipR = new javafx.scene.shape.Rectangle(92, 74);
+                clipR.setArcWidth(12);
+                clipR.setArcHeight(12);
+                thumbBox.setClip(clipR);
+                ImageView iv = new ImageView();
+                iv.setFitWidth(92);
+                iv.setFitHeight(74);
+                iv.setPreserveRatio(false);
+                thumbBox.getChildren().add(iv);
+                net.loadImage(fId).thenAccept(img -> {
+                    if (img != null && !img.isError()) javafx.application.Platform.runLater(() -> iv.setImage(img));
+                });
+                thumbRow.getChildren().add(thumbBox);
+            }
+            photosSec.getChildren().add(thumbRow);
+        }
+
+        // Bottom Zalo PC action list (Nhóm chung & Chặn tin nhắn)
+        VBox extraActionsSec = null;
+        if (!own) {
+            extraActionsSec = new VBox(2);
+            extraActionsSec.setPadding(new Insets(8, 18, 8, 18));
+            extraActionsSec.setStyle("-fx-border-color: #F4F5F7; -fx-border-width: 6px 0 0 0;");
+
+            long commonCount = state.groups.values().stream()
+                    .filter(g -> g.members != null && g.members.contains(p.username))
+                    .count();
+            HBox commonGroupRow = new HBox(12,
+                    ZaloIcons.strokeIcon(ZaloIcons.P_USERS, 17, Color.web("#5A5E6E"), 1.9),
+                    styledLbl("Nhóm chung (" + commonCount + ")", "-fx-font-size: 13.5px; -fx-text-fill: #191B24;"));
+            commonGroupRow.setAlignment(Pos.CENTER_LEFT);
+            commonGroupRow.setPadding(new Insets(9, 4, 9, 4));
+
+            boolean blocked = state.blockedUsers.contains(p.username);
+            Button blockRowBtn = new Button();
+            HBox blockRow = new HBox(12,
+                    ZaloIcons.strokeIcon(ZaloIcons.P_BAN, 17, Color.web(blocked ? "#0052CC" : "#5A5E6E"), 1.9),
+                    styledLbl(blocked ? "Bỏ chặn tin nhắn và cuộc gọi" : "Chặn tin nhắn và cuộc gọi",
+                            "-fx-font-size: 13.5px; -fx-text-fill: " + (blocked ? "#0052CC;" : "#191B24;")));
+            blockRow.setAlignment(Pos.CENTER_LEFT);
+            blockRowBtn.setGraphic(blockRow);
+            blockRowBtn.setMaxWidth(Double.MAX_VALUE);
+            blockRowBtn.setStyle("-fx-background-color: transparent; -fx-padding: 9px 4px; -fx-alignment: center-left; -fx-cursor: hand;");
+            blockRowBtn.setOnAction(e -> actions.onToggleBlockUser(p.username, blocked));
+
+            extraActionsSec.getChildren().addAll(commonGroupRow, blockRowBtn);
         }
 
         // Posts section
@@ -572,7 +662,9 @@ public final class FriendAndProfileDialogs {
             }
         }
 
-        root.getChildren().addAll(infoSec, postsSec);
+        root.getChildren().addAll(infoSec, photosSec);
+        if (extraActionsSec != null) root.getChildren().add(extraActionsSec);
+        root.getChildren().add(postsSec);
         activeProfileContent.getChildren().setAll(root);
     }
 

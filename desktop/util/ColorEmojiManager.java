@@ -211,6 +211,19 @@ public final class ColorEmojiManager {
         return !clusters.isEmpty() && clusters.size() <= 6;
     }
 
+    public static boolean containsEmoji(String text) {
+        if (text == null || text.isEmpty())
+            return false;
+        int i = 0;
+        while (i < text.length()) {
+            int cp = text.codePointAt(i);
+            if (isEmojiStartCodePoint(cp))
+                return true;
+            i += Character.charCount(cp);
+        }
+        return false;
+    }
+
     public static void appendTextWithColorEmojis(TextFlow flow, String text, String textCssStyle, double emojiSize) {
         if (text == null || text.isEmpty())
             return;
